@@ -7977,23 +7977,42 @@
           el('td', { class: 'h-pica', text: r.pica ? r.pica[1] : '' }));
       })),
       el('tfoot', null, el('tr', { class: 'h-foot' }, el('td', { colspan: '9', class: 'r', text: 'Monthly Weighted (%)' }), el('td', { class: 'c', text: mw == null ? '—' : ipmAch(mw) }), el('td', { colspan: '2' }))));
-    var kartu = el('div', { class: 'hris-cards' }, rows.map(function (r, i) {
-      return el('div', { class: 'hris-card' },
-        el('div', { class: 'hc-top' }, el('span', { class: 'hc-no', text: i + 1 }), el('b', { text: r.kpi }), r.pica ? el('span', { class: 'hc-remind', text: 'Isi PICA' }) : null),
-        el('div', { class: 'hc-meta', text: r.ukur + ' · Monthly · ' + r.src + ' · bobot ' + r.bobot }),
-        el('div', { class: 'hc-grid' },
-          el('div', null, el('small', { text: 'Target' }), el('span', { class: 'h-box', text: fm(r.t, r.fmt) })),
-          el('div', null, el('small', { text: 'Realization' }), el('span', { class: 'h-box', text: r.teks || fm(r.r, r.fmt) })),
-          el('div', { class: 'hc-ach ' + ipmAchCls(r.ach) }, el('small', { text: 'ACH (%)' }), el('b', { text: r.ach == null ? '—' : ipmAch(r.ach) }), r.idx != null ? el('span', { class: 'h-idx', text: 'index ' + ipmNum(r.idx) + '/5' }) : null),
-          el('div', null, el('small', { text: 'Weighted' }), el('b', { text: r.w == null ? '0' : ipmAch(r.w / 100) }))),
-        r.pica ? el('div', { class: 'hc-pica' }, el('div', null, el('small', { text: 'Problem' }), r.pica[0]), el('div', null, el('small', { text: 'Corrective action' }), r.pica[1])) : el('div', { class: 'hc-ok', text: r.ach == null ? 'Tidak dinilai bulan ini' : '✔ Tercapai' }));
-    }), el('div', { class: 'hc-total' }, el('span', { text: 'Monthly Weighted (%)' }), el('b', { text: mw == null ? '—' : ipmAch(mw) })));
-    return el('div', { class: 'card section' },
-      el('div', { class: 'card-head' }, el('div', null, el('h3', { text: 'Form IPM — ' + titleCase(x.nama) }), el('p', { class: 'sub', text: bulanLabel(D.bulan) + ' · NIK ' + x.nik + ' · urutan seperti form monitoring HRIS (KPI Man Power Performance)' })),
-        el('div', { class: 'ipm-big ' + ipmCls(x.achMpp) }, el('small', { text: 'Index MPP resmi' }), el('b', { text: fDec(x.idx) }), el('small', { text: fPct(x.achMpp) + ' dari target 3,50' }))),
-      el('div', { class: 't-wrap hris-wrap' }, tbl), kartu,
-      el('div', { class: 'h-legend' }, [['h-red', '0%'], ['h-yellow', '< 90%'], ['h-orange', '90–100%'], ['h-green', '101–104%'], ['h-blue', '≥ 105%']].map(function (l) { return el('span', null, el('i', { class: l[0] }), l[1]); })),
-      el('p', { class: 'note', text: 'Weighted = ACH × bobot; KPI yang tidak dinilai bulan ini (mis. ratio kehilangan tanpa STO) tidak ikut dihitung, sama seperti di file Man Power. Nilai resmi RA tetap Index MPP (0–5) di kanan atas: index per KPI × bobot ÷ total bobot, target 3,50.' }));
+    var dinilai = rows.filter(function (r) { return r.ach != null && r.bobot; });
+    var tercapai = dinilai.filter(function (r) { return r.ach >= 1; }).length;
+    var fokus = rows.filter(function (r) { return r.pica; }).map(function (r) { return r.kpi.replace(/^[#%]\s*/, '').split(' (')[0]; });
+    var tone = ipmTone(x.achMpp);
+    function dots(n) { var w = el('span', { class: 'ipm-dots', title: 'index ' + ipmNum(n) + ' dari 5' }); for (var i = 1; i <= 5; i++) w.append(el('i', { class: n != null && i <= n ? 'on' : '' })); return w; }
+    var grid = el('div', { class: 'ipm-kgrid' }, rows.map(function (r, i) {
+      var t = r.bobot ? ipmTone(r.ach) : 'none', wbar = r.ach == null ? 0 : Math.min(r.ach, 1.1) / 1.1 * 100;
+      return el('div', { class: 'ipm-k ' + t },
+        el('div', { class: 'ipm-k-head' }, el('span', { class: 'ipm-no', text: i + 1 }),
+          el('div', { class: 'ipm-k-title' }, el('b', { text: r.kpi }), el('small', { text: r.ukur + ' · ' + r.src + ' · bobot ' + r.bobot + (r.bobot ? '' : ' (tidak dinilai)') })),
+          el('span', { class: 'ipm-pill ' + t, text: r.ach == null ? 'Tidak dinilai' : ipmToneTxt(r.ach) })),
+        el('div', { class: 'ipm-k-vals' },
+          el('div', { class: 'ipm-val ro' }, el('small', { text: 'Target' }), el('b', { text: fm(r.t, r.fmt) })), el('span', { class: 'ipm-arrow', text: '→' }),
+          el('div', { class: 'ipm-val ro' }, el('small', { text: 'Realisasi' }), el('b', { class: r.teks ? 'teks' : '', text: r.teks || fm(r.r, r.fmt) }))),
+        el('div', { class: 'ipm-k-bar' }, el('div', { class: 'ipm-track' }, el('div', { class: 'ipm-fill ' + t, style: 'width:' + wbar.toFixed(1) + '%' }), el('div', { class: 'ipm-mark' })),
+          el('div', { class: 'ipm-k-ach' }, el('b', { class: t, text: r.ach == null ? '—' : ipmAch(r.ach) + '%' }), r.idx != null ? dots(r.idx) : el('small', { text: 'tanpa index' }))),
+        r.pica ? el('div', { class: 'ipm-todo' }, el('b', { text: 'Yang perlu dilakukan' }), el('p', { text: r.pica[0] }), el('p', { class: 'aksi', text: '👉 ' + r.pica[1] }))
+          : el('p', { class: 'ipm-k-note', text: r.ach == null ? 'Bulan ini tidak dinilai (tidak ada STO), jadi bobotnya tidak dihitung.' : r.idx === 5 ? '✔ Tercapai — dapat nilai penuh 5/5. Pertahankan!' : '✔ Tercapai' }));
+    }));
+    return el('div', { class: 'ipm-page' },
+      el('div', { class: 'card ipm-hero' },
+        el('div', { class: 'ipm-hero-ring' }, ipmRing((x.achMpp || 0) * 100, tone),
+          el('div', { class: 'ipm-hero-val' }, el('b', { text: fDec(x.idx) }), el('span', { text: 'dari 3,50' }))),
+        el('div', { class: 'ipm-hero-txt' },
+          el('span', { class: 'ipm-eyebrow', text: 'Form IPM RA · ' + bulanLabel(D.bulan) }),
+          el('h2', { text: titleCase(x.nama) }),
+          el('p', { text: 'NIK ' + x.nik + ' · Index Man Power Performance ' + fDec(x.idx) + ' = ' + fPct(x.achMpp) + ' dari target 3,50. Nilainya dihitung dari 5 KPI di bawah: tiap KPI dapat index 0–5, lalu dikali bobotnya.' }),
+          el('div', { class: 'ipm-chips' },
+            el('span', { class: 'ipm-chip good', text: '✔ ' + tercapai + ' dari ' + dinilai.length + ' KPI tercapai' }),
+            fokus.length ? el('span', { class: 'ipm-chip bad', text: 'Fokus: ' + fokus.join(' & ') }) : el('span', { class: 'ipm-chip good', text: 'Semua KPI aman 🎉' }),
+            tertagih ? null : el('span', { class: 'ipm-chip', text: 'Ratio kehilangan tidak dinilai bulan ini' })))),
+      grid,
+      el('details', { class: 'card section ipm-details' }, el('summary', { text: 'Lihat dalam bentuk form Sunfish' }),
+        el('div', { class: 't-wrap hris-wrap', style: 'margin-top:12px' }, tbl),
+        el('div', { class: 'h-legend' }, [['h-red', '0%'], ['h-yellow', '< 90%'], ['h-orange', '90–100%'], ['h-green', '101–104%'], ['h-blue', '≥ 105%']].map(function (l) { return el('span', null, el('i', { class: l[0] }), l[1]); })),
+        el('p', { class: 'note', text: 'Weighted = ACH × bobot; KPI yang tidak dinilai bulan ini tidak ikut dihitung. Nilai resmi RA tetap Index MPP (0–5): index per KPI × bobot ÷ total bobot, target 3,50.' })));
   }
 
   /* Kartu KPI per RA */
@@ -8056,7 +8075,7 @@
       if (k && [k.pk, k.sop, k.vm].some(function (q) { return q.post != null && q.post < q.target; })) fokus.push('Knowledge: ulang materi yang post-test-nya di bawah ' + ipmNum(k.pk.target) + '.');
       if (sga[x.nik] && sga[x.nik].sga < 1) fokus.push('SGA: lengkapi aktivitas SGA bulan ini.');
       var fk = el('div', { class: 'card section' }, el('h3', { text: 'Fokus bulan depan' }), fokus.length ? el('ul', { class: 'ipm-fokus' }, fokus.map(function (f) { return el('li', { text: f }); })) : el('p', { class: 'sub', text: 'Semua KPI individu sudah aman. Pertahankan!' }));
-      isi.replaceChildren(ipmFormRa(x, D), fk, kartu, tx, kn, tt);
+      isi.replaceChildren(ipmFormRa(x, D), fk, tx, kn, tt);
     }
     function bandingkan() {
       var rows = [['Sales', function (x) { return fRp(x.act); }], ['% Ach sales', function (x) { return fPct(x.ach); }, function (x) { return x.ach; }],

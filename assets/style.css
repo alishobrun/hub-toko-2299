@@ -1944,3 +1944,18 @@ table.t.hris{font-size:13px}
   .ipm-hero-txt h2{font-size:19px}.ipm-chips{justify-content:center}
   .ipm-k{padding:14px}.ipm-val b{font-size:15px}.ipm-k-ach{min-width:80px}.ipm-k-ach b{font-size:18px}
 }
+
+/* IPM per RA — kartu */
+.ipm-val.ro{cursor:default}
+.ipm-val.ro:hover{border-color:var(--line);background:#F6F8FC}
+.ipm-dots{display:inline-flex;gap:3px;margin-top:4px}
+.ipm-dots i{width:9px;height:9px;border-radius:50%;background:#E1E6F0}
+.ipm-dots i.on{background:var(--navy-700)}
+.ipm-todo{background:#FFF6F5;border:1px solid #F8D7D3;border-radius:10px;padding:10px 12px}
+.ipm-todo b{font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:#C62828}
+.ipm-todo p{margin:4px 0 0;font-size:13px;line-height:1.45;color:var(--fg)}
+.ipm-todo p.aksi{font-weight:600;color:var(--navy-800)}
+.ipm-k.none{opacity:.85}
+.ipm-hris-hide .hris-cards{display:none!important}
+.ipm-details .hris-wrap{display:block!important}
+.ipm-val b.teks{white-space:normal;font-family:var(--font);font-size:14.5px}
