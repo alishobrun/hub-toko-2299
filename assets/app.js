@@ -7975,55 +7975,103 @@
     return wrap;
   }
 
-  /* Unggah 10 file KPI bulanan (admin) — dibaca di browser, hanya angka toko yang dikirim */
+  /* Unggah 10 file KPI bulanan (admin) — jenis & bulan dikenali dari ISI file, nama file bebas.
+   * Dibaca di browser; hanya angka toko yang dikirim. */
   function ipmUnggah(onSaved) {
-    var hasil = {}, bulanF = null, busy = false;
-    var daftar = el('ul', { class: 'ipm-files' }), aksi = el('div');
-    function gambarDaftar() {
+    var item = {}, ditolak = [], bulanF = null, manual = false, busy = false;
+    var daftar = el('ul', { class: 'ipm-files' }), aksi = el('div'), bulanBox = el('div', { class: 'toolbar2', style: 'margin-top:12px' });
+    function opsiBulan() {
+      var out = [], d = new Date();
+      for (var i = 0; i < 14; i++) { var x = new Date(d.getFullYear(), d.getMonth() - i, 1); out.push(x.getFullYear() + '-' + ('0' + (x.getMonth() + 1)).slice(-2)); }
+      if (bulanF && out.indexOf(bulanF) < 0) out.unshift(bulanF);
+      return out;
+    }
+    function gambar() {
+      var sel = el('select', { class: 'sel', 'aria-label': 'Bulan data' });
+      sel.append(el('option', { value: '', text: bulanF ? '' : 'Bulan data: otomatis dari isi file' }));
+      opsiBulan().forEach(function (m) { var o = el('option', { value: m, text: 'Bulan data: ' + bulanLabel(m) + (m === bulanF && !manual ? ' (otomatis)' : '') }); if (m === bulanF) o.selected = true; sel.append(o); });
+      if (!bulanF) sel.firstChild.selected = true; else sel.firstChild.remove();
+      sel.disabled = busy;
+      sel.addEventListener('change', function () { if (!sel.value) return; bulanF = sel.value; manual = true; bacaUlang(Object.keys(item)); });
+      bulanBox.replaceChildren(sel);
       daftar.replaceChildren(IPM.FILES.map(function (f) {
-        var h = hasil[f.id];
-        return el('li', { class: h ? (h.err ? 'bad' : h.warn && h.warn.length ? 'amber' : 'good') : '' },
-          el('b', { text: (h ? (h.err ? '✖ ' : h.proses ? '… ' : '✔ ') : '○ ') + f.label }),
-          h ? el('small', { text: h.err || (h.proses ? 'sedang dibaca…' : h.nama + (h.warn.length ? ' · ' + h.warn.join('; ') : '')) }) : el('small', { class: 'muted', text: 'belum diunggah' }));
-      }));
-      var siap = Object.keys(hasil).filter(function (k) { return hasil[k].data; });
-      aksi.replaceChildren(siap.length && !busy ? el('div', { class: 'inline', style: 'margin-top:14px;flex-wrap:wrap' },
+        var h = item[f.id];
+        var cls = !h ? '' : h.err ? 'bad' : h.proses ? '' : (h.warn && h.warn.length) || (h.deteksi && h.deteksi !== bulanF) ? 'amber' : 'good';
+        var ket = !h ? 'belum diunggah' : h.proses ? 'sedang dibaca… ' + h.file.name : h.err ? h.file.name + ' · ' + h.err
+          : h.file.name + (h.deteksi && h.deteksi !== bulanF ? ' · data terakhir di file ' + bulanLabel(h.deteksi) + ', diambil ' + bulanLabel(bulanF) : '') + (h.warn.length ? ' · ' + h.warn.join('; ') : '');
+        return el('li', { class: cls }, el('b', { text: (!h ? '○ ' : h.err ? '✖ ' : h.proses ? '… ' : '✔ ') + f.label }), el('small', { class: h ? '' : 'muted', text: ket }));
+      }).concat(ditolak.map(function (x) { return el('li', { class: 'bad' }, el('b', { text: '✖ ' + x.nama }), el('small', { text: x.err })); })));
+      var siap = Object.keys(item).filter(function (k) { return item[k].data; });
+      aksi.replaceChildren(siap.length && !busy && bulanF ? el('div', { class: 'inline', style: 'margin-top:14px;flex-wrap:wrap;align-items:center' },
         el('button', { class: 'btn btn-primary', type: 'button', text: 'Simpan ' + siap.length + ' file untuk ' + bulanLabel(bulanF), onclick: function (e) {
           var b = e.currentTarget; b.disabled = true;
           var bagian = {}, sumber = {};
-          siap.forEach(function (k) { bagian[k] = hasil[k].data; sumber[k] = hasil[k].nama; });
+          siap.forEach(function (k) { bagian[k] = item[k].data; sumber[k] = item[k].file.name; });
           api('ipmSimpan', { bulan: bulanF, bagian: bagian, sumber: sumber }).then(function () { toast('Data IPM ' + bulanLabel(bulanF) + ' disimpan'); onSaved(bulanF); })
             .catch(function (er) { b.disabled = false; toast(er.message, true); });
         } }),
-        el('span', { class: 'note', text: 'File yang tidak diunggah tetap memakai data sebelumnya (jika ada).' })) : null);
+        el('span', { class: 'note', text: 'Pastikan bulan di atas benar. File yang tidak diunggah tetap memakai data sebelumnya (jika ada).' })) : null);
     }
-    function antre(files) {
-      if (!window.XLSX) { toast('Pembaca Excel belum termuat, muat ulang halaman', true); return; }
-      busy = true;
-      var list = files.slice();
+    function baca(x, paksa) {
+      return x.buf.then(function (buf) {
+        var r = IPM.bacaFile(XLSX, x.file.name, new Uint8Array(buf), CFG.STORE, paksa || null);
+        return r;
+      });
+    }
+    /** Bulan yang paling banyak terdeteksi (Man Power / Site Performance didahulukan). */
+    function bulanMayoritas() {
+      var n = {}, pri = ['mpp', 'site', 'ess'];
+      for (var i = 0; i < pri.length; i++) if (item[pri[i]] && item[pri[i]].deteksi) return item[pri[i]].deteksi;
+      Object.keys(item).forEach(function (k) { var d = item[k].deteksi; if (d) n[d] = (n[d] || 0) + 1; });
+      return Object.keys(n).sort(function (a, b) { return n[b] - n[a] || (a < b ? 1 : -1); })[0] || null;
+    }
+    function jalankan(ids, paksa, selesai) {
+      busy = true; gambar();
       (function next() {
-        var f = list.shift();
-        if (!f) { busy = false; gambarDaftar(); return; }
-        var jenis = IPM.kenali(f.name), bl = IPM.bulanDariNama(f.name);
-        if (!jenis) { toast('Dilewati (tidak dikenali): ' + f.name, true); next(); return; }
-        if (!bl) { hasil[jenis.id] = { nama: f.name, err: 'Nama file harus diawali bulan, contoh 2026.10_…', warn: [] }; gambarDaftar(); next(); return; }
-        if (bulanF && bl !== bulanF) { hasil[jenis.id] = { nama: f.name, err: 'Bulan file (' + bulanLabel(bl) + ') beda dengan file lain (' + bulanLabel(bulanF) + ')', warn: [] }; gambarDaftar(); next(); return; }
-        bulanF = bl;
-        hasil[jenis.id] = { nama: f.name, proses: true, warn: [] }; gambarDaftar();
+        var id = ids.shift();
+        if (!id) { busy = false; gambar(); if (selesai) selesai(); return; }
+        var x = item[id]; x.proses = true; x.err = null; gambar();
         setTimeout(function () {
-          f.arrayBuffer().then(function (buf) {
-            var r = IPM.bacaFile(XLSX, f.name, new Uint8Array(buf), CFG.STORE);
-            hasil[jenis.id] = { nama: f.name, data: r.data, warn: r.warn };
-          }).catch(function (er) { hasil[jenis.id] = { nama: f.name, err: er.message || String(er), warn: [] }; })
-            .then(function () { gambarDaftar(); setTimeout(next, 30); });
+          baca(x, paksa).then(function (r) { x.data = r.data; x.warn = r.warn; x.bulan = r.bulan; if (!paksa) x.deteksi = r.terdeteksi || r.bulan; })
+            .catch(function (er) { x.data = null; x.warn = []; x.err = er.message || String(er); })
+            .then(function () { x.proses = false; gambar(); setTimeout(next, 30); });
         }, 30);
       })();
     }
-    var dz = dropZone({ accept: '.xlsx,.xlsb,.xls', multiple: true, judul: 'Seret 10 file KPI bulanan ke sini', ket: 'Nama file seperti 2026.10_KPI_ESS_RETAIL.xlsb · bisa sekaligus · ketuk untuk memilih', onFiles: antre });
-    gambarDaftar();
+    function bacaUlang(ids) { jalankan(ids.slice(), bulanF); }
+    function antre(files) {
+      if (!window.XLSX) { toast('Pembaca Excel belum termuat, muat ulang halaman', true); return; }
+      if (busy) { toast('Tunggu file sebelumnya selesai dibaca', true); return; }
+      busy = true; ditolak = []; gambar();
+      // 1) kenali jenis file dari daftar sheet
+      var baru = [];
+      (function kenal() {
+        var f = files.shift();
+        if (!f) {
+          // 2) baca isi tiap file (bulan otomatis dari isi), 3) samakan bulan
+          busy = false;
+          jalankan(baru.slice(), manual ? bulanF : null, function () {
+            if (!manual) bulanF = bulanMayoritas();
+            var beda = Object.keys(item).filter(function (k) { return item[k].data && item[k].bulan !== bulanF || item[k].err && /bulan data/.test(item[k].err); });
+            if (bulanF && beda.length) bacaUlang(beda); else gambar();
+          });
+          return;
+        }
+        var buf = f.arrayBuffer();
+        buf.then(function (b) {
+          var names = XLSX.read(new Uint8Array(b), { type: 'array', bookSheets: true }).SheetNames || [];
+          var j = IPM.kenaliIsi(names) || IPM.kenali(f.name);
+          if (!j) { ditolak.push({ nama: f.name, err: 'Isi file bukan salah satu dari 10 file KPI (sheet: ' + names.slice(0, 4).join(', ') + (names.length > 4 ? ', …' : '') + ')' }); return; }
+          item[j.id] = { file: f, buf: Promise.resolve(b), warn: [] }; baru.push(j.id);
+        }).catch(function (er) { ditolak.push({ nama: f.name, err: 'Tidak bisa dibuka sebagai Excel: ' + (er.message || er) }); })
+          .then(function () { gambar(); setTimeout(kenal, 20); });
+      })();
+    }
+    var dz = dropZone({ accept: '.xlsx,.xlsb,.xls,.xlsm', multiple: true, judul: 'Seret file KPI bulanan ke sini', ket: 'Nama file bebas — jenis & bulan dikenali dari isinya · bisa sekaligus · ketuk untuk memilih', onFiles: antre });
+    gambar();
     return el('div', { class: 'card section' }, el('h3', { text: 'Unggah file KPI bulanan' }),
-      el('p', { class: 'sub', text: 'File dibaca di perangkat ini (bisa 5–10 detik per file besar; sebaiknya pakai komputer). Yang disimpan hanya angka toko ' + CFG.STORE + ', bukan seluruh file.' }),
-      dz, daftar, aksi);
+      el('p', { class: 'sub', text: 'File dibaca di perangkat ini (5–10 detik per file besar; sebaiknya pakai komputer). Yang disimpan hanya angka toko ' + CFG.STORE + ', bukan seluruh file.' }),
+      dz, bulanBox, daftar, aksi);
   }
 
   Object.assign(VIEWS, {

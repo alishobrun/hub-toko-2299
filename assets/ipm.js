@@ -71,6 +71,25 @@
     { id: 'site', re: /site.?performance/i, label: 'Site Performance Nasional' }
   ];
   function kenali(nama) { for (var i = 0; i < FILES.length; i++) if (FILES[i].re.test(nama)) return FILES[i]; return null; }
+  /** Kenali jenis file dari nama-nama sheet di dalamnya (nama file boleh apa saja). */
+  var CIRI = {
+    mpp: function (h) { return h('report by nik') && (h('#upt_nik') || h('#sales ach store')); },
+    dash: function (h) { return h('ssr_eg') || h('bs_bts'); },
+    cashless: function (h) { return h('kpi transaction cashless'); },
+    omni: function (h) { return h('tgt_omnichannel') || h('voucher_p.bi') || h('easap dashboard'); },
+    eac: function (h) { return h('%contribution eac'); },
+    defect: function (h) { return h('defect product report'); },
+    rk: function (h) { return h('summary report') && (h('product knowledge') || h('data sop day') || h('vm-training')); },
+    ess: function (h, n) { return h('kartu motivasi') || n.some(function (x) { return /^#?kpi ess/i.test(x.trim()); }); },
+    culture: function (h) { return h('list sga') || h('list idp'); },
+    site: function (h, n) { return n.some(function (x) { return /^ts_tts /i.test(x.trim()); }); }
+  };
+  function kenaliIsi(names) {
+    var set = {}; names.forEach(function (x) { set[x.trim().toLowerCase()] = 1; });
+    var h = function (k) { return !!set[k]; };
+    for (var i = 0; i < FILES.length; i++) if (CIRI[FILES[i].id](h, names)) return FILES[i];
+    return null;
+  }
   /** Bulan dari nama file "2026.10_…" → "2026-10". */
   function bulanDariNama(nama) { var m = String(nama).match(/(20\d{2})[._\- ]?(0[1-9]|1[0-2])(?=[._\- ])/); return m ? m[1] + '-' + m[2] : null; }
   /** Sheet yang perlu dibaca dari tiap file (supaya file besar cepat dibaca). */
@@ -80,11 +99,11 @@
       mpp: function (n) { return /^report by nik$/i.test(n.trim()) || /^#upt_nik$/i.test(n.trim()) || /^#sales ach store$/i.test(n.trim()) || /^summary by site$/i.test(n.trim()); },
       dash: function (n) { return /^(growth|bs_bts|ssr_eg|sales % ach)$/i.test(n.trim()); },
       cashless: function (n) { return /^kpi transaction cashless$/i.test(n.trim()); },
-      omni: function (n) { return n.trim() === 'Report ' + ym.slice(0, 4); },
+      omni: function (n) { return /^report 20\d{2}$/i.test(n.trim()); },
       eac: function (n) { return /^%contribution (trx )?eac$/i.test(n.trim()); },
       defect: function (n) { return /^defect product report$/i.test(n.trim()); },
       rk: function (n) { return /^(report by nik|summary report)$/i.test(n.trim()); },
-      ess: function (n) { return /^#kpi ess/i.test(n.trim()) || n.trim().toUpperCase() === 'KPI ESS ' + mon || /^kartu motivasi$/i.test(n.trim()) || /^visit hob$/i.test(n.trim()); },
+      ess: function (n) { return /^#kpi ess/i.test(n.trim()) || /^kpi ess [a-z]{3}$/i.test(n.trim()) || /^kartu motivasi$/i.test(n.trim()) || /^visit hob$/i.test(n.trim()); },
       culture: function (n) { return /^site( \(2\))?$/i.test(n.trim()) || /^list (sga|idp)$/i.test(n.trim()); },
       site: function (n) { return /^ts_tts /i.test(n.trim()); }
     }[id];
@@ -368,14 +387,51 @@
 
   function ymPrev(ym) { var y = Number(ym.slice(0, 4)), m = Number(ym.slice(5)) - 1; if (m < 1) { m = 12; y--; } return y + '-' + ('0' + m).slice(-2); }
 
+  /** Tebak bulan data terakhir dari isi file (dipakai bila nama file tidak memuat bulan). */
+  function tahunDari(m) { var d = new Date(), y = d.getFullYear(); return m > d.getMonth() + 1 ? y - 1 : y; }
+  function adaAngka(row, a, b) { for (var c = a; c < Math.min(b, row.length); c++) { var v = num(row[c]); if (v != null && v !== 0) return true; } return false; }
+  /** Blok bulan terakhir (judul berupa tanggal/nama bulan) yang berisi angka untuk toko ini. */
+  function bulanTerakhir(hdr, row, offs) {
+    if (!hdr || !row) return null;
+    var best = null;
+    hdr.forEach(function (v, c) {
+      var mm = cellMonth(v, null); if (!mm) return;
+      var ada = offs.some(function (o) { var x = num(row[c + o]); return x != null && x !== 0; });
+      if (ada) { var ym = (mm.y || tahunDari(mm.m)) + '-' + ('0' + mm.m).slice(-2); if (!best || ym > best) best = ym; }
+    });
+    return best;
+  }
+  function deteksiBulan(id, S, kode) {
+    var sr = function (n, i, offs) { var A = S[n]; return A ? bulanTerakhir(A[i], storeRow(A, kode, 4), offs) : null; };
+    if (id === 'mpp') { var R = S['Report by NIK']; if (!R) return null; var best = null;
+      (R[1] || []).forEach(function (v, c) { var mm = cellMonth(v, null); if (!mm) return;
+        var ada = R.slice(3).some(function (r) { return isStore(r[c], kode) && num(r[c + 7]); });
+        if (ada) { var ym = (mm.y || tahunDari(mm.m)) + '-' + ('0' + mm.m).slice(-2); if (!best || ym > best) best = ym; } });
+      return best; }
+    if (id === 'dash') return sr('BS_BTS', 1, [1]) || sr('Growth', 1, [1]);  // kolom aktual
+    if (id === 'cashless') return sr('KPI Transaction Cashless', 1, [0, 1]);
+    if (id === 'omni') { var rn = Object.keys(S).filter(function (n) { return /^report 20\d{2}$/i.test(n.trim()); }).sort().pop(); return rn ? sr(rn, 1, [2, 7, 12, 17]) : null; }
+    if (id === 'eac') return sr('%Contribution EAC', 1, [0, 2]);
+    if (id === 'defect') { var D = S['Defect Product Report']; if (!D) return null; var rd = storeRow(D, kode, 4), bd = null;
+      if (rd) (D[1] || []).forEach(function (v, c) { var mm = cellMonth(v, null); if (!mm) return;
+        for (var k = c; k < c + 40; k++) { if (/^TOTAL STOCK/i.test(str((D[4] || [])[k]) || str((D[3] || [])[k]) || str((D[2] || [])[k]))) { if (num(rd[k])) { var ym = (mm.y || tahunDari(mm.m)) + '-' + ('0' + mm.m).slice(-2); if (!bd || ym > bd) bd = ym; } break; } } });
+      return bd; }
+    if (id === 'rk') return sr('Summary Report', 1, [1]);
+    if (id === 'ess') { var e = Object.keys(S).map(function (n) { var m = n.trim().match(/^KPI ESS ([A-Z]{3})$/i); return m ? MON_EN.indexOf(m[1].toUpperCase()) + 1 : 0; }).filter(Boolean);
+      if (!e.length) return null; var mx = Math.max.apply(null, e); return tahunDari(mx) + '-' + ('0' + mx).slice(-2); }
+    if (id === 'culture') { var T = S['SITE (2)'] || S['SITE']; if (!T) return null; var r = storeRow(T, kode, 3), best2 = null;
+      if (r) (T[2] || []).forEach(function (v, c) { var mm = cellMonth(v, null); if (mm && num(r[c + 1]) != null && String(r[c + 1]) !== '') { var ym = (mm.y || tahunDari(mm.m)) + '-' + ('0' + mm.m).slice(-2); if (!best2 || ym > best2) best2 = ym; } });
+      return best2; }
+    if (id === 'site') { var ks = Object.keys(S).map(function (n) { var m = n.trim().match(/^TS_TTS ([A-Z]{3})'(\d{2})$/i); return m ? '20' + m[2] + '-' + ('0' + (MON_EN.indexOf(m[1].toUpperCase()) + 1)).slice(-2) : null; }).filter(Boolean).sort(); return ks.pop() || null; }
+    return null;
+  }
+
   /** Baca satu file (ArrayBuffer) → { id, bulan, data, warn[] }. */
   function bacaFile(XLSX, nama, buf, kode, bulanPaksa) {
-    var f = kenali(nama);
-    if (!f) throw new Error('File tidak dikenali: ' + nama);
-    var ym = bulanPaksa || bulanDariNama(nama);
-    if (!ym) throw new Error('Bulan tidak terbaca dari nama file (contoh: 2026.10_…): ' + nama);
     var names = XLSX.read(buf, { type: 'array', bookSheets: true }).SheetNames || [];
-    var perlu = sheetsPerlu(f.id, names, ym);
+    var f = kenaliIsi(names) || kenali(nama);
+    if (!f) throw new Error('Isi file tidak dikenali sebagai salah satu dari 10 file KPI');
+    var perlu = sheetsPerlu(f.id, names, bulanPaksa || '2000-01');
     if (!perlu.length) throw new Error(f.label + ': sheet yang dibutuhkan tidak ada');
     var wb = XLSX.read(buf, { type: 'array', sheets: perlu, cellDates: false, cellFormula: false, cellHTML: false, cellText: false });
     var S = {};
@@ -387,9 +443,12 @@
     });
     // kunci tanpa spasi di ujung juga tersedia
     Object.keys(S).forEach(function (n) { if (n.trim() !== n && !S[n.trim()]) S[n.trim()] = S[n]; });
+    var terdeteksi = null; try { terdeteksi = deteksiBulan(f.id, S, String(kode)); } catch (e) { terdeteksi = null; }
+    var ym = bulanPaksa || bulanDariNama(nama) || terdeteksi;
+    if (!ym) throw new Error(f.label + ': bulan data tidak terbaca, pilih bulan di atas lalu unggah ulang');
     var warn = [];
     var data = P[f.id](S, ym, String(kode), function (w) { warn.push(w); });
-    return { id: f.id, label: f.label, bulan: ym, data: data, warn: warn };
+    return { id: f.id, label: f.label, bulan: ym, terdeteksi: terdeteksi, data: data, warn: warn };
   }
 
   /* ---------- hitung isian form IPM & ringkasan ---------- */
@@ -476,6 +535,6 @@
     return P;
   }
 
-  var API = { FILES: FILES, IPM_KPI: IPM_KPI, kenali: kenali, bulanDariNama: bulanDariNama, bacaFile: bacaFile, hitungIpm: hitungIpm, saranPica: saranPica, MON_EN: MON_EN };
+  var API = { FILES: FILES, IPM_KPI: IPM_KPI, kenali: kenali, kenaliIsi: kenaliIsi, bulanDariNama: bulanDariNama, bacaFile: bacaFile, hitungIpm: hitungIpm, saranPica: saranPica, MON_EN: MON_EN };
   if (typeof module !== 'undefined' && module.exports) module.exports = API; else root.IPM = API;
 })(typeof window !== 'undefined' ? window : this);
