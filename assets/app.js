@@ -7891,6 +7891,65 @@
     return el('div', null, G);
   }
 
+  /* Form IPM RA — urutan & tampilan meniru form monitoring HRIS (KPI Matrix Man Power Performance) */
+  function ipmAchCls(a) { return a == null || isNaN(a) ? '' : a <= 0 ? 'h-red' : a < 0.9 ? 'h-yellow' : a < 1.01 ? 'h-orange' : a < 1.05 ? 'h-green' : 'h-blue'; }
+  function ipmFormRa(x, D) {
+    var ds = (D.data.dash || {}).bs, tertagih = typeof x.ratio === 'number';
+    var bsT = ds ? ds.target : 1, bsA = ds ? ds.actual : x.bs;
+    var rows = [
+      { kpi: '# Achievement Target Sales (individu)', ukur: 'Maximize', src: 'Monthly Sales (SAP)', bobot: 24, t: x.plan, r: x.act, fmt: 'rp', ach: x.plan ? x.act / x.plan : null, idx: x.idxSales,
+        pica: x.ach < 1 ? ['Sales ' + fPct(x.ach) + ' dari target, kurang Rp ' + fRp(x.plan - x.act) + '.', 'Kejar target harian (± Rp ' + fRp(x.plan / 26) + '/hari kerja); tawarkan produk utama & paket ke setiap customer.'] : null },
+      { kpi: '% Ratio Kehilangan Barang (toko)', ukur: 'Minimize', src: 'Manual Audit (STO)', bobot: tertagih ? 19 : 0, t: 0.0005, r: tertagih ? x.ratio : null, fmt: 'pct3', teks: tertagih ? null : 'Tidak tertagih',
+        ach: tertagih ? (x.ratio <= 0.0005 ? 1 : 0.0005 / x.ratio) : null, idx: tertagih ? x.idxRatio : null,
+        pica: tertagih && x.ratio > 0.0005 ? ['Ratio kehilangan ' + fPct(x.ratio, 3) + ' (target < 0,05%).', 'Jaga area rawan, cek tag & sensor, hitung ulang barang kecil tiap closing.'] : null },
+      { kpi: '# CSE: Case Complaint (toko)', ukur: 'Minimize', src: 'Tim CS / Google Maps', bobot: 13, t: 0, r: x.cse, fmt: 'num', ach: x.cse === 0 ? 1 : 0, idx: x.idxCse,
+        pica: x.cse > 0 ? [x.cse + ' complaint pelanggan bulan ini.', 'Pelajari kasusnya bersama tim; terapkan standar layanan ESS.'] : null },
+      { kpi: '% Barang Sehat (toko)', ukur: 'Maximize', src: 'Monthly SAP (BS/BTS)', bobot: 18, t: bsT, r: bsA, fmt: 'pct', ach: bsT ? bsA / bsT : null, idx: x.idxBs,
+        pica: bsT && bsA < bsT ? ['Barang sehat ' + fPct(bsA) + ' dari target ' + fPct(bsT) + '.', 'Dorong penjualan barang lama (BTS) & pajang di area depan.'] : null },
+      { kpi: '# UPT (item per struk)', ukur: 'Maximize', src: 'CARE', bobot: 26, t: x.tUpt, r: x.aUpt, fmt: 'dec', ach: x.tUpt ? x.aUpt / x.tUpt : null, idx: x.idxUpt,
+        pica: x.aUpt < x.tUpt ? ['UPT ' + fDec(x.aUpt) + ' dari target ' + fDec(x.tUpt) + '.', 'Tawarkan minimal 1 produk pelengkap (kaos kaki, topi, aksesoris, perawatan) di setiap transaksi.'] : null }
+    ];
+    var fm = function (v, f) { return v == null ? '—' : f === 'rp' ? fRp(v) : f === 'pct' ? fPct(v, 2) : f === 'pct3' ? fPct(v, 3) : f === 'dec' ? fDec(v) : ipmNum(v); };
+    var totB = 0, totW = 0;
+    rows.forEach(function (r) { r.w = r.ach != null && r.bobot ? r.ach * r.bobot : null; if (r.bobot && r.ach != null) { totB += r.bobot; totW += r.w; } });
+    var mw = totB ? totW / totB : null;
+    var tbl = el('table', { class: 't hris' },
+      el('thead', null,
+        el('tr', null, ['PICA Reminder', 'Key Performance Indicator (KPI)', 'KPI Measurement', 'Review Period', 'Source of Data', 'Actual Weight'].map(function (h) { return el('th', { rowspan: '2', text: h }); }),
+          el('th', { colspan: '4', class: 'grp', text: 'Monthly (' + bulanLabel(D.bulan) + ')' }), el('th', { rowspan: '2', text: 'Problem Identification' }), el('th', { rowspan: '2', text: 'Corrective & Preventive Action' })),
+        el('tr', { class: 'sub-head' }, ['Target', 'Realization', 'ACH (%)', 'Weighted (%)'].map(function (h) { return el('th', { text: h }); }))),
+      el('tbody', null, rows.map(function (r) {
+        return el('tr', null,
+          el('td', { class: r.pica ? 'h-remind' : '', text: r.pica ? 'Isi PICA' : '' }),
+          el('td', { class: 'h-kpi', text: r.kpi }), el('td', { class: 'c', text: r.ukur }), el('td', { class: 'c', text: 'Monthly' }), el('td', { text: r.src }),
+          el('td', { class: 'c', text: r.bobot }),
+          el('td', { class: 'n' }, el('span', { class: 'h-box', text: fm(r.t, r.fmt) })),
+          el('td', { class: 'n' }, el('span', { class: 'h-box', text: r.teks || fm(r.r, r.fmt) })),
+          el('td', { class: 'c ' + ipmAchCls(r.ach) }, r.ach == null ? '—' : ipmAch(r.ach), r.idx != null ? el('div', { class: 'h-idx', text: 'index ' + ipmNum(r.idx) + '/5' }) : null),
+          el('td', { class: 'c', text: r.w == null ? '0' : ipmAch(r.w / 100) }),
+          el('td', { class: 'h-pica', text: r.pica ? r.pica[0] : (r.ach == null ? 'Tidak dinilai bulan ini' : 'Tercapai') }),
+          el('td', { class: 'h-pica', text: r.pica ? r.pica[1] : '' }));
+      })),
+      el('tfoot', null, el('tr', { class: 'h-foot' }, el('td', { colspan: '9', class: 'r', text: 'Monthly Weighted (%)' }), el('td', { class: 'c', text: mw == null ? '—' : ipmAch(mw) }), el('td', { colspan: '2' }))));
+    var kartu = el('div', { class: 'hris-cards' }, rows.map(function (r, i) {
+      return el('div', { class: 'hris-card' },
+        el('div', { class: 'hc-top' }, el('span', { class: 'hc-no', text: i + 1 }), el('b', { text: r.kpi }), r.pica ? el('span', { class: 'hc-remind', text: 'Isi PICA' }) : null),
+        el('div', { class: 'hc-meta', text: r.ukur + ' · Monthly · ' + r.src + ' · bobot ' + r.bobot }),
+        el('div', { class: 'hc-grid' },
+          el('div', null, el('small', { text: 'Target' }), el('span', { class: 'h-box', text: fm(r.t, r.fmt) })),
+          el('div', null, el('small', { text: 'Realization' }), el('span', { class: 'h-box', text: r.teks || fm(r.r, r.fmt) })),
+          el('div', { class: 'hc-ach ' + ipmAchCls(r.ach) }, el('small', { text: 'ACH (%)' }), el('b', { text: r.ach == null ? '—' : ipmAch(r.ach) }), r.idx != null ? el('span', { class: 'h-idx', text: 'index ' + ipmNum(r.idx) + '/5' }) : null),
+          el('div', null, el('small', { text: 'Weighted' }), el('b', { text: r.w == null ? '0' : ipmAch(r.w / 100) }))),
+        r.pica ? el('div', { class: 'hc-pica' }, el('div', null, el('small', { text: 'Problem' }), r.pica[0]), el('div', null, el('small', { text: 'Corrective action' }), r.pica[1])) : el('div', { class: 'hc-ok', text: r.ach == null ? 'Tidak dinilai bulan ini' : '✔ Tercapai' }));
+    }), el('div', { class: 'hc-total' }, el('span', { text: 'Monthly Weighted (%)' }), el('b', { text: mw == null ? '—' : ipmAch(mw) })));
+    return el('div', { class: 'card section' },
+      el('div', { class: 'card-head' }, el('div', null, el('h3', { text: 'Form IPM — ' + titleCase(x.nama) }), el('p', { class: 'sub', text: bulanLabel(D.bulan) + ' · NIK ' + x.nik + ' · urutan seperti form monitoring HRIS (KPI Man Power Performance)' })),
+        el('div', { class: 'ipm-big ' + ipmCls(x.achMpp) }, el('small', { text: 'Index MPP resmi' }), el('b', { text: fDec(x.idx) }), el('small', { text: fPct(x.achMpp) + ' dari target 3,50' }))),
+      el('div', { class: 't-wrap hris-wrap' }, tbl), kartu,
+      el('div', { class: 'h-legend' }, [['h-red', '0%'], ['h-yellow', '< 90%'], ['h-orange', '90–100%'], ['h-green', '101–104%'], ['h-blue', '≥ 105%']].map(function (l) { return el('span', null, el('i', { class: l[0] }), l[1]); })),
+      el('p', { class: 'note', text: 'Weighted = ACH × bobot; KPI yang tidak dinilai bulan ini (mis. ratio kehilangan tanpa STO) tidak ikut dihitung, sama seperti di file Man Power. Nilai resmi RA tetap Index MPP (0–5) di kanan atas: index per KPI × bobot ÷ total bobot, target 3,50.' }));
+  }
+
   /* Kartu KPI per RA */
   function ipmRa(D) {
     var d = D.data, mp = d.mpp || {}, ra = (mp.ra || []).slice();
@@ -7951,7 +8010,7 @@
       if (k && [k.pk, k.sop, k.vm].some(function (q) { return q.post != null && q.post < q.target; })) fokus.push('Knowledge: ulang materi yang post-test-nya di bawah ' + ipmNum(k.pk.target) + '.');
       if (sga[x.nik] && sga[x.nik].sga < 1) fokus.push('SGA: lengkapi aktivitas SGA bulan ini.');
       var fk = el('div', { class: 'card section' }, el('h3', { text: 'Fokus bulan depan' }), fokus.length ? el('ul', { class: 'ipm-fokus' }, fokus.map(function (f) { return el('li', { text: f }); })) : el('p', { class: 'sub', text: 'Semua KPI individu sudah aman. Pertahankan!' }));
-      isi.replaceChildren(kartu, fk, tx, kn, tt);
+      isi.replaceChildren(ipmFormRa(x, D), fk, kartu, tx, kn, tt);
     }
     function bandingkan() {
       var rows = [['Sales', function (x) { return fRp(x.act); }], ['% Ach sales', function (x) { return fPct(x.ach); }, function (x) { return x.ach; }],
