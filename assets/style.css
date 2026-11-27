@@ -1959,3 +1959,16 @@ table.t.hris{font-size:13px}
 .ipm-hris-hide .hris-cards{display:none!important}
 .ipm-details .hris-wrap{display:block!important}
 .ipm-val b.teks{white-space:normal;font-family:var(--font);font-size:14.5px}
+.ipm-k-tags{display:flex;flex-direction:column;align-items:flex-end;gap:4px;flex:none}
+.ipm-scope{font-size:10.5px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;padding:2px 8px;border-radius:6px}
+.ipm-scope.pribadi{background:#FDEEE7;color:#C2501F}
+.ipm-scope.toko{background:var(--navy-50);color:var(--navy-700)}
+.ipm-komp{background:#F6F8FC;border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.ipm-komp>b{font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--navy-800)}
+.ipm-komp-list{display:grid;gap:6px;margin-top:6px}
+.ipm-komp-row{display:grid;grid-template-columns:1fr auto auto;gap:10px;align-items:center;font-size:13px}
+.ipm-komp-row small{color:var(--muted);font-size:12px}
+.ipm-komp-row em{font-style:normal;color:var(--muted)}
+.ipm-komp-row.off{opacity:.55}
+.ipm-komp-row .ipm-dots{margin-top:0}
+@media (max-width:600px){.ipm-komp-row{grid-template-columns:1fr auto}.ipm-komp-row small{grid-column:1/-1;order:3}}
