@@ -11,7 +11,7 @@
 /** Versi kode. WAJIB dinaikkan setiap kali Code.gs diubah (format yyyy-MM-dd.n),
  *  lalu simpan ke GitHub (alishobrun/hub-toko-2299) SEBELUM dipasang. Halaman Kesehatan Data
  *  membandingkan angka ini dengan GitHub supaya kode yang dipasang di luar GitHub ketahuan. */
-const KODE_VERSI = '2026-11-27.1';
+const KODE_VERSI = '2026-11-27.2';
 
 const CFG = {
   STORE: '2299',
@@ -3668,6 +3668,16 @@ Object.assign(API, {
     const list = req.list || {};
     return withLock_(function () {
       const keep = read_('omni_target').filter(function (x) { return String(x.bulan) !== bulan; });
+      OMNI_JENIS.forEach(function (j) {
+        const v = Number(list[j[0]]) || 0;
+        if (v > 0) keep.push({ bulan: bulan, jenis: j[0], target: v, diubah: now_(), oleh: a.username });
+      });
+      writeAll_('omni_target', keep);
+      log_(a.username, 'target omnichannel', bulan);
+      return true;
+    });
+  }
+});
 
 /* ===================== IPM & KPI bulanan ===================== */
 /* File KPI bulanan dibaca di browser admin (assets/ipm.js); yang disimpan hanya angka toko ini dalam JSON per bulan. */
@@ -3736,16 +3746,6 @@ Object.assign(API, {
       x.pica = bersih; x.diubah = now_(); x.oleh = a.username;
       ipmTulis_(list);
       log_(a.username, 'PICA IPM', bulan);
-      return true;
-    });
-  }
-});
-      OMNI_JENIS.forEach(function (j) {
-        const v = Number(list[j[0]]) || 0;
-        if (v > 0) keep.push({ bulan: bulan, jenis: j[0], target: v, diubah: now_(), oleh: a.username });
-      });
-      writeAll_('omni_target', keep);
-      log_(a.username, 'target omnichannel', bulan);
       return true;
     });
   }
