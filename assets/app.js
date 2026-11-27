@@ -7764,14 +7764,14 @@
     var I = IPM.hitungIpm(D.data), wrap = el('div');
     var ok = I.rows.filter(function (r) { var a = r.achRep != null ? r.achRep : r.ach; return a != null && a >= 1; }).length;
     wrap.append(el('div', { class: 'insights' },
-      el('div', { class: 'insight ' + ipmCls(I.totalReport / 100) }, el('span', { text: 'Monthly Weighted' }), el('b', { text: ipmAch(I.totalReport / 100) + '%' }),
+      el('div', { class: 'insight ' + ipmCls(I.totalReport / 100) }, el('span', { text: 'Monthly Weighted (Sunfish)' }), el('b', { text: ipmAch(I.totalReport / 100) + '%' }),
         el('small', { text: I.lengkap ? 'Jumlah ACH × bobot semua KPI' : 'Belum lengkap — ada file yang belum diunggah' })),
       I.beda ? el('div', { class: 'insight amber' }, el('span', { text: 'Kalau HRIS menghitung defect apa adanya' }), el('b', { text: ipmAch(I.total / 100) + '%' }),
         el('small', { text: 'Realization ÷ Target — cek angka di HRIS' })) : null,
       el('div', { class: 'insight' }, el('span', { text: 'KPI tercapai' }), el('b', { text: ok + ' dari ' + I.rows.length }), el('small', { text: bulanLabel(D.bulan) }))));
     var salinSemua = I.rows.map(function (r) { return r.nama + '\tTarget ' + (r.target == null ? '-' : r.rp ? fNum(r.target) : ipmNum(r.target)) + '\tRealization ' + (r.real == null ? '-' : r.rp ? fNum(r.real) : ipmNum(r.real)); }).join('\n');
     wrap.append(el('div', { class: 'card section' },
-      el('div', { class: 'card-head' }, el('div', null, el('h3', { text: 'Isian form IPM — ' + bulanLabel(D.bulan) }), el('p', { class: 'sub', text: 'Ketik kolom Target & Realization ke form HRIS. ACH & Weighted di bawah adalah perkiraan; yang resmi tetap hasil hitungan HRIS.' })),
+      el('div', { class: 'card-head' }, el('div', null, el('h3', { text: 'Isian form IPM — ' + bulanLabel(D.bulan) }), el('p', { class: 'sub', text: 'Ketik kolom Target & Realization ke form Sunfish. ACH (maks. 110%) & Weighted dihitung sama seperti Sunfish.' })),
         el('button', { class: 'btn btn-ghost btn-sm', type: 'button', text: 'Salin semua', onclick: function () { copyText(salinSemua).then(function () { toast('Angka form IPM disalin'); }); } })),
       el('div', { class: 't-wrap' }, el('table', { class: 't' },
         el('thead', null, el('tr', null, ['KPI', 'Bobot', 'Target', 'Realization', 'ACH (%)', 'Weighted', 'Status'].map(function (h, i) { return el('th', { class: i > 0 && i < 6 ? 'n' : '', text: h }); }))),
@@ -7786,7 +7786,7 @@
         })),
         el('tfoot', null, el('tr', { class: 'total' }, el('td', { text: 'Monthly Weighted (%)' }), el('td', { class: 'n', text: '100' }), el('td'), el('td'), el('td'), el('td', { class: 'n', text: ipmAch(I.totalReport / 100) }), el('td'))))),
       I.beda ? el('p', { class: 'note warn', text: 'Defect: form HRIS menghitung Realization ÷ Target (Maximize), jadi ACH bisa tampil ' + ipmAch(I.rows[5].ach) + '% padahal menurut Defect Product Report hanya ' + ipmAch(I.rows[5].achRep) + '%. Cek dulu ACH yang muncul di HRIS dan konfirmasi ke atasan sebelum submit.' }) : null,
-      el('p', { class: 'note', text: 'Format isian sama dengan form Juli 2026: MPP = index toko, ESS = skor Mystery Shopping (target 90), EAC = rupiah, Cashless = % (target 75,2), Retail Knowledge = % achievement (target 95), Defect = angka report × 1.000. Centang Verify Achievement setelah ACH di HRIS sesuai.' })));
+      el('p', { class: 'note', text: 'Cara isi di Sunfish: MPP = index toko (target 3,5) · ESS = skor KPI final (target 100) · EAC = rupiah sales member · Cashless = % transaksi cashless, bukan % ACH (target 75,2) · Retail Knowledge = % achievement toko (target 95) · Defect = % ACH dari report (target 100). ACH dibatasi 110%. Centang Verify Achievement setelah ACH di Sunfish sesuai.' })));
     wrap.append(ipmPicaCard(D, I, reload));
     return wrap;
   }

@@ -103,7 +103,7 @@
       eac: function (n) { return /^%contribution (trx )?eac$/i.test(n.trim()); },
       defect: function (n) { return /^defect product report$/i.test(n.trim()); },
       rk: function (n) { return /^(report by nik|summary report)$/i.test(n.trim()); },
-      ess: function (n) { return /^#kpi ess/i.test(n.trim()) || /^kpi ess [a-z]{3}$/i.test(n.trim()) || /^kartu motivasi$/i.test(n.trim()) || /^visit hob$/i.test(n.trim()); },
+      ess: function (n) { return /^#kpi ess/i.test(n.trim()) || /^kpi ess [a-z]{3}$/i.test(n.trim()) || /^(raw )?kartu motivasi$/i.test(n.trim()) || /^visit hob$/i.test(n.trim()); },
       culture: function (n) { return /^site( \(2\))?$/i.test(n.trim()) || /^list (sga|idp)$/i.test(n.trim()); },
       site: function (n) { return /^ts_tts /i.test(n.trim()); }
     }[id];
@@ -334,6 +334,23 @@
     if (K) { var rk = storeRow(K, kode, 4); if (rk) out.lead = { rpT: num(rk[5]), rpA: num(rk[6]), obsT: num(rk[9]), obsA: num(rk[10]), target: num(rk[12]), actual: num(rk[13]), ach: num(rk[14]), kartu: str(rk[15]) }; }
     var KM = S['Kartu Motivasi'];
     if (KM) { var rm = storeRow(KM, kode, 4), cm = findCol(KM[1], new RegExp('^' + mon + '$', 'i')); if (rm && cm >= 0) out.kartu = str(rm[cm]); }
+    // SKOR KPI FINAL ESS per bulan (sheet Raw Kartu Motivasi) — dipakai untuk baris ESS di form Sunfish
+    var RK = S['Raw Kartu Motivasi'];
+    if (RK) {
+      var hr = -1; for (var i = 0; i < 15; i++) if (findCol(RK[i], /skor kpi final/i) >= 0) { hr = i; break; }
+      if (hr >= 0) {
+        var cS = findCol(RK[hr], /skor kpi final/i), cP = findCol(RK[hr], /^period$/i), cSite = findCol(RK[hr], /site/i), cKM = findCol(RK[hr], /kartu motivasi/i);
+        out.finalTren = {};
+        RK.slice(hr + 1).forEach(function (r) {
+          if (!isStore(r[cSite], kode)) return;
+          var mi = MON_EN.indexOf(str(r[cP]).toUpperCase().slice(0, 3)); if (mi < 0) return;
+          var key = y + '-' + ('0' + (mi + 1)).slice(-2), sk = num(r[cS]);
+          if (sk == null) return;
+          out.finalTren[key] = sk;
+          if (key === ym) out.final = { skor: sk, kartu: str(r[cKM]) };
+        });
+      }
+    }
     var V = S['Visit HOB'];
     if (V) {
       var hv = V[0] || [], cK = findCol(hv, /store code/i);
@@ -452,14 +469,16 @@
   }
 
   /* ---------- hitung isian form IPM & ringkasan ---------- */
+  var ACH_MAX = 1.1; // Sunfish membatasi ACH 110%
   function ach(t, a) { return t ? a / t : null; }
   function hitungIpm(d) {
     var rows = IPM_KPI.map(function (k) { return { id: k.id, nama: k.nama, sumber: k.sumber, bobot: k.bobot, target: null, real: null, ach: null, catatan: '' }; });
     var R = {}; rows.forEach(function (r) { R[r.id] = r; });
     var mt = d.mpp && d.mpp.toko;
     if (mt) { R.mpp.target = 3.5; R.mpp.real = round(mt.idx, 2); R.mpp.catatan = 'Index Man Power toko (Summary by Site).'; }
-    var ms = d.ess && d.ess.ms;
-    if (ms && ms.terakhir) { R.ess.target = ms.target || 90; R.ess.real = round(ms.terakhir.skor, 1); R.ess.catatan = 'Skor Mystery Shopping Wave ' + ms.terakhir.wave + ' (dipakai sampai wave berikutnya keluar).'; }
+    var ef = d.ess && d.ess.final, ms = d.ess && d.ess.ms;
+    if (ef) { R.ess.target = 100; R.ess.real = round(ef.skor * 100, 2); R.ess.catatan = 'Skor KPI final ESS bulan ini (Raw Kartu Motivasi)' + (ef.kartu ? ' · kartu motivasi: ' + ef.kartu : '') + '.'; }
+    else if (ms && ms.terakhir) { R.ess.target = ms.target || 90; R.ess.real = round(ms.terakhir.skor, 1); R.ess.catatan = 'Skor final belum ada — sementara memakai skor Mystery Shopping Wave ' + ms.terakhir.wave + '.'; }
     var eb = d.eac && d.eac.bulan;
     if (eb) { R.eac.target = eb.target; R.eac.real = Math.round(eb.actual); R.eac.rp = true; R.eac.catatan = 'Sales member EAC (Rp).'; }
     var cb = d.cashless && d.cashless.bulan;
@@ -467,23 +486,19 @@
     var rt = d.rk && d.rk.toko;
     if (rt) { R.rk.target = 95; R.rk.real = round(rt.ach * 100, 1); R.rk.catatan = '% Achievement PK, SOP Day & VM toko.'; }
     var db = d.defect && d.defect.bulan;
-    if (db && db.tambahPct != null) {
-      R.defect.target = 0.2; R.defect.real = round(db.tambahPct * 1000, 2); R.defect.terbalik = true;
-      R.defect.achReport = db.ach;
-      R.defect.catatan = 'Penambahan defect internal ' + (db.tambah || 0) + ' pcs dari ' + (db.stok || 0) + ' stok (angka report × 1.000, sama seperti isian Juli). Makin kecil makin baik.';
+    if (db && db.ach != null) {
+      R.defect.target = 100; R.defect.real = round(db.ach * 100, 2);
+      R.defect.catatan = '% ACH dari Defect Product Report (seperti isian September). Penambahan defect internal ' + (db.tambah || 0) + ' pcs dari ' + (db.stok || 0) + ' stok.';
     }
-    // ACH seperti dihitung form HRIS (semua KPI "Maximize": realisasi ÷ target).
-    // Defect: makin kecil makin baik, jadi ACH versi report (target ÷ realisasi) ikut disimpan.
+    // ACH seperti dihitung Sunfish: realisasi ÷ target, maksimal 110%.
     rows.forEach(function (r) {
       if (r.target == null || r.real == null) return;
-      r.ach = ach(r.target, r.real);
+      r.achAsli = ach(r.target, r.real);
+      r.ach = r.achAsli == null ? null : Math.min(ACH_MAX, r.achAsli);
       r.weighted = r.ach != null ? r.ach * r.bobot : null;
-      r.achRep = r.terbalik ? (r.achReport != null ? r.achReport : (r.real <= r.target ? 1 : r.target / r.real)) : r.ach;
-      r.weightedRep = r.achRep != null ? r.achRep * r.bobot : null;
-      r.beda = r.terbalik && Math.abs((r.achRep || 0) - (r.ach || 0)) > 0.005;
+      r.achRep = r.ach; r.weightedRep = r.weighted; r.beda = false;
     });
-    var tot = rows.reduce(function (s, r) { return s + (r.weighted || 0); }, 0);
-    var totRep = rows.reduce(function (s, r) { return s + (r.weightedRep || 0); }, 0);
+    var tot = rows.reduce(function (s, r) { return s + (r.weighted || 0); }, 0), totRep = tot;
     var lengkap = rows.every(function (r) { return r.ach != null; });
     return { rows: rows, total: tot, totalReport: totRep, beda: rows.some(function (r) { return r.beda; }), lengkap: lengkap };
   }
@@ -508,9 +523,10 @@
         p.indikator = 'UPT per RA ≥ 1,70 dan sales RA ≥ 85% target bulan depan; index MPP menuju 3,50.';
       } else if (r.id === 'ess') {
         var v = d.ess && d.ess.visit;
-        p.problem = 'Skor Mystery Shopping ' + f(r.real, 1) + ' dari target ' + f(r.target) + '.' + (v && v.catatan ? ' Catatan HoB: ' + v.catatan + '.' : '');
+        var msx = d.ess && d.ess.ms && d.ess.ms.terakhir;
+        p.problem = (d.ess && d.ess.final ? 'Skor KPI final ESS ' + f(r.real, 2) + '% dari target 100%.' : 'Skor Mystery Shopping ' + f(r.real, 1) + ' dari target ' + f(r.target) + '.') + (msx && d.ess.final ? ' Mystery Shopping Wave ' + msx.wave + ': ' + f(msx.skor, 1) + '.' : '') + (v && v.catatan ? ' Catatan HoB: ' + v.catatan + '.' : '');
         p.aksi = 'Coaching on-floor setelah RA handling customer; logbook ESS mingguan per RA; roleplay customer journey (greeting, garansi, salam penutup).';
-        p.indikator = 'Logbook 4x per RA per bulan; skor Mystery Shopping berikutnya ≥ ' + f(r.target) + '.';
+        p.indikator = 'Logbook 4x per RA per bulan; skor KPI ESS ≥ 100% dan Mystery Shopping berikutnya ≥ 90.';
       } else if (r.id === 'eac') {
         p.problem = 'Sales member EAC ' + rp(r.real) + ' dari target ' + rp(r.target) + ' (' + f(r.ach * 100, 1) + '%)' + (d.eac.trx ? ', ' + f(d.eac.trx) + ' trx member' : '') + '.';
         p.aksi = 'Tanyakan keanggotaan EAC di setiap transaksi; daftarkan non-member di kasir; broadcast WA promo ke member.';
