@@ -15,6 +15,7 @@ Menu dikelompokkan per kategori (di HP berupa dropdown, di komputer berupa sideb
   - Unggah By Bin: file export stock by bin, siapa saja, kapan saja.
 - **Master artikel** diambil otomatis dari folder Drive *MASTER ARTIKEL 2026* (dicek tiap hari jam 6). File baru dibaca di browser admin (komputer) lalu yang disimpan hanya kolom penting per varian.
 - Tombol **Unduh Excel** di Stok, Stok Artikel, Cek Display, Cari Barang, Produk & Promo, RA Performance dan Rekap Kas.
+- **IPM & KPI** (menu Sales): admin menyeret 10 file KPI bulanan (`2026.10_…xlsx/.xlsb`: Man Power Performance, KPI Dashboard EG OL, Data Transaksi Cashless, Integrated Omnichannel, Monitoring Contribution EAC, Defect Product, Retail Knowledge Improvement, KPI ESS Retail, Index Culture, Site Performance Nasional). File dibaca di browser (`assets/ipm.js`), yang disimpan hanya angka toko 2299 per bulan di tab `ipm`. Semua tim melihat isian form IPM HRIS (target, realization, perkiraan ACH & weighted), PICA (saran otomatis, diisi admin, tombol salin), KPI toko + tren, dan kartu KPI per RA (otomatis membuka kartu milik RA yang login).
 - **Kas**: Cek Kas per pos (Till, Floating Cash, Store Safe, Petty Cash) dan Rekap Selisih per orang.
 - **Data**: Unggah DSR (*Item DSR Report* .xlsx). Data dicocokkan per nomor invoice, jadi tidak pernah dobel.
 - **Tim**: Jadwal, Request Jadwal (batas tanggal 21), Tukar Shift (rekan menerima, lalu admin menyetujui), Simpanan OFF, Akun, Admin, Aktivitas.

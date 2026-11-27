@@ -1806,3 +1806,25 @@ html[data-theme=dark] .promo-tag{background:var(--orange-50);color:#FDBA74}
 .adil-tbl th{font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted,#6B7690);font-weight:600}
 .adil-tbl td.adil-bad{color:var(--bad,#C0392B);font-weight:700}
 .table-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch;margin:0 -4px}
+
+/* IPM & KPI bulanan */
+.insight.amber{border-left-color:#F59E0B}
+.ipm-v{display:inline-block;padding:1px 8px;border-radius:8px;font-weight:700}
+.ipm-v.good{background:var(--good-50);color:var(--good)}
+.ipm-v.amber{background:#FEF3C7;color:#B45309}
+.ipm-v.bad{background:var(--bad-50);color:var(--bad)}
+.ipm-big{display:flex;flex-direction:column;align-items:flex-end;padding:8px 14px;border-radius:12px;background:#F4F6FB;border-left:4px solid var(--line-2)}
+.ipm-big b{font-size:26px;font-weight:800;color:var(--navy-900);line-height:1.1}
+.ipm-big small{color:var(--muted);font-size:12px}
+.ipm-big.good{border-left-color:var(--good)} .ipm-big.amber{border-left-color:#F59E0B} .ipm-big.bad{border-left-color:var(--bad)}
+.ipm-pica{border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-top:12px}
+.ipm-pica-h{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:6px}
+.ipm-pica-f{margin-top:8px}
+.ipm-pica-l{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:13px;font-weight:700;color:var(--muted);margin-bottom:4px}
+.ipm-ta{width:100%;padding:10px 12px;border:1px solid var(--line-2);border-radius:10px;resize:vertical;font-size:14px;line-height:1.45}
+.ipm-ta[readonly]{background:#F8FAFC}
+.ipm-files{list-style:none;padding:0;margin:14px 0 0;display:grid;gap:8px}
+.ipm-files li{border:1px solid var(--line);border-left:4px solid var(--line-2);border-radius:10px;padding:8px 12px;display:flex;flex-direction:column;gap:2px}
+.ipm-files li.good{border-left-color:var(--good)} .ipm-files li.amber{border-left-color:#F59E0B} .ipm-files li.bad{border-left-color:var(--bad)}
+.ipm-files small{font-size:12.5px;color:var(--muted)}
+.ipm-fokus{margin:10px 0 0;padding-left:20px;line-height:1.6}

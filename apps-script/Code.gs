@@ -11,7 +11,7 @@
 /** Versi kode. WAJIB dinaikkan setiap kali Code.gs diubah (format yyyy-MM-dd.n),
  *  lalu simpan ke GitHub (alishobrun/hub-toko-2299) SEBELUM dipasang. Halaman Kesehatan Data
  *  membandingkan angka ini dengan GitHub supaya kode yang dipasang di luar GitHub ketahuan. */
-const KODE_VERSI = '2026-11-20.7';
+const KODE_VERSI = '2026-11-27.1';
 
 const CFG = {
   STORE: '2299',
@@ -110,7 +110,9 @@ const TABS = {
   // deskripsi resmi produk dari eigeradventure.com (diambil otomatis bertahap tiap malam)
   katalog_info: ['generic', 'deskripsi', 'fitur', 'material', 'dimensi', 'berat', 'perawatan', 'teknologi', 'garansi', 'aktivitas', 'tipe', 'sumber', 'dicek'],
   // promo umum toko untuk katalog pelanggan (dari juknis promo / web Integrated Hub), diisi admin
-  katalog_promo: ['id', 'judul', 'jenis', 'mulai', 'selesai', 'syarat', 'produk', 'aktif', 'diubah', 'oleh', 'sumber', 'ket']
+  katalog_promo: ['id', 'judul', 'jenis', 'mulai', 'selesai', 'syarat', 'produk', 'aktif', 'diubah', 'oleh', 'sumber', 'ket'],
+  // IPM & KPI bulanan: angka toko hasil baca 10 file KPI (JSON per bulan) + PICA isian admin
+  ipm: ['bulan', 'data', 'pica', 'diubah', 'oleh']
 };
 
 const PECAHAN = [100000, 50000, 20000, 10000, 5000, 2000, 1000, 500, 200, 100];
@@ -3666,6 +3668,78 @@ Object.assign(API, {
     const list = req.list || {};
     return withLock_(function () {
       const keep = read_('omni_target').filter(function (x) { return String(x.bulan) !== bulan; });
+
+/* ===================== IPM & KPI bulanan ===================== */
+/* File KPI bulanan dibaca di browser admin (assets/ipm.js); yang disimpan hanya angka toko ini dalam JSON per bulan. */
+const IPM_BAGIAN = ['mpp', 'dash', 'cashless', 'omni', 'eac', 'defect', 'rk', 'ess', 'culture', 'site'];
+const IPM_KPI_ID = ['mpp', 'ess', 'eac', 'cashless', 'rk', 'defect'];
+function ipmBaca_() {
+  return read_('ipm').map(function (x) {
+    return { bulan: String(x.bulan), data: jsonOr_(String(x.data || ''), {}), pica: jsonOr_(String(x.pica || ''), {}), diubah: String(x.diubah || ''), oleh: String(x.oleh || '') };
+  }).filter(function (x) { return /^\d{4}-\d{2}$/.test(x.bulan); });
+}
+function ipmTulis_(list) {
+  writeAll_('ipm', list.sort(function (a, b) { return a.bulan < b.bulan ? -1 : 1; }).map(function (x) {
+    const d = JSON.stringify(x.data || {}), p = JSON.stringify(x.pica || {});
+    if (d.length > 48000) throw new Error('Data IPM ' + x.bulan + ' terlalu besar untuk disimpan (' + d.length + ' karakter)');
+    return { bulan: x.bulan, data: d, pica: p, diubah: x.diubah, oleh: x.oleh };
+  }));
+}
+Object.assign(API, {
+  /** Data IPM satu bulan (semua tim boleh melihat). */
+  ipm: function (req) {
+    const u = auth_(req);
+    const list = ipmBaca_();
+    const bulanList = list.map(function (x) { return x.bulan; }).sort().reverse();
+    const bulan = /^\d{4}-\d{2}$/.test(String(req.bulan || '')) && bulanList.indexOf(String(req.bulan)) >= 0 ? String(req.bulan) : (bulanList[0] || '');
+    const x = list.filter(function (r) { return r.bulan === bulan; })[0];
+    return { admin: u.role === 'admin', nama: u.nama, bulanList: bulanList, bulan: bulan,
+      data: x ? x.data : null, pica: x ? x.pica : {}, diubah: x ? x.diubah : '', oleh: x ? namaUser_(x.oleh) : '' };
+  },
+  /** Simpan hasil baca file (admin). Bagian yang diunggah menimpa bagian yang sama; bagian lain tetap. */
+  ipmSimpan: function (req) {
+    const a = auth_(req, true);
+    const bulan = String(req.bulan || '');
+    if (!/^\d{4}-\d{2}$/.test(bulan)) throw new Error('Bulan tidak valid');
+    const bagian = req.bagian || {}, sumber = req.sumber || {};
+    const ids = Object.keys(bagian).filter(function (k) { return IPM_BAGIAN.indexOf(k) >= 0; });
+    if (!ids.length) throw new Error('Tidak ada data yang dikenali');
+    return withLock_(function () {
+      const list = ipmBaca_();
+      let x = list.filter(function (r) { return r.bulan === bulan; })[0];
+      if (!x) { x = { bulan: bulan, data: {}, pica: {} }; list.push(x); }
+      x.data._sumber = x.data._sumber || {};
+      ids.forEach(function (k) {
+        x.data[k] = bagian[k];
+        x.data._sumber[k] = { file: String(sumber[k] || '').slice(0, 120), waktu: now_(), oleh: a.username };
+      });
+      x.diubah = now_(); x.oleh = a.username;
+      ipmTulis_(list);
+      log_(a.username, 'unggah IPM', bulan + ': ' + ids.join(', '));
+      return { bulan: bulan, bagian: ids };
+    });
+  },
+  /** PICA per KPI form IPM (admin). */
+  ipmPica: function (req) {
+    const a = auth_(req, true);
+    const bulan = String(req.bulan || '');
+    const p = req.pica || {}, bersih = {};
+    IPM_KPI_ID.forEach(function (k) {
+      const v = p[k] || {};
+      const o = { problem: String(v.problem || '').slice(0, 1500), aksi: String(v.aksi || '').slice(0, 1500), indikator: String(v.indikator || '').slice(0, 800) };
+      if (o.problem || o.aksi || o.indikator) bersih[k] = o;
+    });
+    return withLock_(function () {
+      const list = ipmBaca_();
+      const x = list.filter(function (r) { return r.bulan === bulan; })[0];
+      if (!x) throw new Error('Data IPM ' + bulan + ' belum diunggah');
+      x.pica = bersih; x.diubah = now_(); x.oleh = a.username;
+      ipmTulis_(list);
+      log_(a.username, 'PICA IPM', bulan);
+      return true;
+    });
+  }
+});
       OMNI_JENIS.forEach(function (j) {
         const v = Number(list[j[0]]) || 0;
         if (v > 0) keep.push({ bulan: bulan, jenis: j[0], target: v, diubah: now_(), oleh: a.username });
