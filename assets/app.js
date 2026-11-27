@@ -7759,57 +7759,103 @@
   function ipmNum(v, d) { return v == null || isNaN(v) ? '—' : Number(v).toLocaleString('id-ID', { minimumFractionDigits: d || 0, maximumFractionDigits: d == null ? 2 : d }); }
   function ipmAch(v) { return v == null || isNaN(v) ? '—' : (v * 100).toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
 
-  /* Form IPM: angka siap diketik ke HRIS + PICA */
+  /* Form IPM: angka siap diketik ke Sunfish + PICA */
+  function ipmRpFull(v) { return v == null || isNaN(v) ? '—' : 'Rp ' + fRp(v); }
+  function ipmTone(a) { return a == null || isNaN(a) ? 'none' : a < 0.9 ? 'bad' : a < 1 ? 'warn' : a < 1.05 ? 'good' : 'top'; }
+  function ipmToneTxt(a) { return a == null || isNaN(a) ? 'Belum ada data' : a < 0.9 ? 'Perlu perhatian' : a < 1 ? 'Hampir tercapai' : a < 1.05 ? 'Tercapai' : 'Melampaui target'; }
+  /** Angka mentah untuk diketik di Sunfish (titik desimal, tanpa pemisah ribuan). */
+  function ipmRaw(v) { return v == null ? '' : String(Math.round(v * 100) / 100); }
+  function ipmRing(pct, tone) {
+    var r = 54, c = 2 * Math.PI * r, p = Math.max(0, Math.min(1, (pct || 0) / 100));
+    var NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg');
+    svg.setAttribute('viewBox', '0 0 128 128'); svg.setAttribute('class', 'ipm-ring ' + tone);
+    [['bg', c], ['fg', c * (1 - p)]].forEach(function (x) {
+      var ci = document.createElementNS(NS, 'circle');
+      ci.setAttribute('cx', '64'); ci.setAttribute('cy', '64'); ci.setAttribute('r', String(r)); ci.setAttribute('class', x[0]);
+      if (x[0] === 'fg') { ci.setAttribute('stroke-dasharray', String(c)); ci.setAttribute('stroke-dashoffset', String(x[1])); }
+      svg.appendChild(ci);
+    });
+    return svg;
+  }
   function ipmForm(D, reload) {
-    var I = IPM.hitungIpm(D.data), wrap = el('div');
-    var ok = I.rows.filter(function (r) { var a = r.achRep != null ? r.achRep : r.ach; return a != null && a >= 1; }).length;
-    wrap.append(el('div', { class: 'insights' },
-      el('div', { class: 'insight ' + ipmCls(I.totalReport / 100) }, el('span', { text: 'Monthly Weighted (Sunfish)' }), el('b', { text: ipmAch(I.totalReport / 100) + '%' }),
-        el('small', { text: I.lengkap ? 'Jumlah ACH × bobot semua KPI' : 'Belum lengkap — ada file yang belum diunggah' })),
-      I.beda ? el('div', { class: 'insight amber' }, el('span', { text: 'Kalau HRIS menghitung defect apa adanya' }), el('b', { text: ipmAch(I.total / 100) + '%' }),
-        el('small', { text: 'Realization ÷ Target — cek angka di HRIS' })) : null,
-      el('div', { class: 'insight' }, el('span', { text: 'KPI tercapai' }), el('b', { text: ok + ' dari ' + I.rows.length }), el('small', { text: bulanLabel(D.bulan) }))));
-    var salinSemua = I.rows.map(function (r) { return r.nama + '\tTarget ' + (r.target == null ? '-' : r.rp ? fNum(r.target) : ipmNum(r.target)) + '\tRealization ' + (r.real == null ? '-' : r.rp ? fNum(r.real) : ipmNum(r.real)); }).join('\n');
-    wrap.append(el('div', { class: 'card section' },
-      el('div', { class: 'card-head' }, el('div', null, el('h3', { text: 'Isian form IPM — ' + bulanLabel(D.bulan) }), el('p', { class: 'sub', text: 'Ketik kolom Target & Realization ke form Sunfish. ACH (maks. 110%) & Weighted dihitung sama seperti Sunfish.' })),
-        el('button', { class: 'btn btn-ghost btn-sm', type: 'button', text: 'Salin semua', onclick: function () { copyText(salinSemua).then(function () { toast('Angka form IPM disalin'); }); } })),
-      el('div', { class: 't-wrap' }, el('table', { class: 't' },
-        el('thead', null, el('tr', null, ['KPI', 'Bobot', 'Target', 'Realization', 'ACH (%)', 'Weighted', 'Status'].map(function (h, i) { return el('th', { class: i > 0 && i < 6 ? 'n' : '', text: h }); }))),
+    var I = IPM.hitungIpm(D.data), wrap = el('div', { class: 'ipm-page' });
+    var ok = I.rows.filter(function (r) { return r.ach != null && r.ach >= 1; }).length;
+    var ada = I.rows.filter(function (r) { return r.ach != null; });
+    var low = ada.slice().sort(function (a, b) { return a.ach - b.ach; })[0];
+    var totTone = ipmTone(I.total / 100);
+    var fmtV = function (r, v) { return v == null ? '—' : r.rp ? fRp(v) : ipmNum(v); };
+    var salinSemua = I.rows.map(function (r, i) { return (i + 1) + '. ' + r.nama + ' → Target ' + ipmRaw(r.target) + ' | Realization ' + ipmRaw(r.real); }).join('\n');
+
+    // ringkasan atas
+    wrap.append(el('div', { class: 'card ipm-hero' },
+      el('div', { class: 'ipm-hero-ring' }, ipmRing(I.total, totTone),
+        el('div', { class: 'ipm-hero-val' }, el('b', { text: ipmAch(I.total / 100) }), el('span', { text: '% weighted' }))),
+      el('div', { class: 'ipm-hero-txt' },
+        el('span', { class: 'ipm-eyebrow', text: 'Form IPM Sunfish · ' + bulanLabel(D.bulan) }),
+        el('h2', { text: ipmToneTxt(I.total / 100) === 'Perlu perhatian' ? 'Masih di bawah target' : 'Kinerja ' + ipmToneTxt(I.total / 100).toLowerCase() }),
+        el('p', { text: I.lengkap ? 'Angka di bawah siap diketik ke kolom Target & Realization di Sunfish. ACH & weighted dihitung seperti Sunfish (maks. 110%).' : 'Belum lengkap — ada file KPI yang belum diunggah.' }),
+        el('div', { class: 'ipm-chips' },
+          el('span', { class: 'ipm-chip good', text: '✔ ' + ok + ' dari ' + I.rows.length + ' KPI tercapai' }),
+          low && low.ach < 1 ? el('span', { class: 'ipm-chip bad', text: 'Terendah: ' + ({ mpp: 'Index MPP', ess: 'ESS', eac: 'EAC', cashless: 'Cashless', rk: 'Retail Knowledge', defect: 'Defect' }[low.id] || low.nama) + ' ' + ipmAch(low.ach) + '%' }) : null,
+          el('button', { class: 'ipm-chip btn-chip', type: 'button', text: '⧉ Salin semua angka', onclick: function () { copyText(salinSemua).then(function () { toast('Semua angka form IPM disalin'); }); } })))));
+
+    // kartu tiap KPI (urutan sama dengan form Sunfish)
+    var grid = el('div', { class: 'ipm-kgrid' });
+    I.rows.forEach(function (r, i) {
+      var tone = ipmTone(r.ach), w = r.ach == null ? 0 : Math.min(r.ach, 1.1) / 1.1 * 100;
+      function nilai(lbl, v) {
+        return el('button', { class: 'ipm-val', type: 'button', title: 'Ketuk untuk menyalin', onclick: function () { if (v == null) return; copyText(ipmRaw(v)).then(function () { toast(lbl + ' disalin: ' + ipmRaw(v)); }); } },
+          el('small', { text: lbl }), el('b', { text: fmtV(r, v) }), el('i', { text: v == null ? '' : '⧉ salin' }));
+      }
+      grid.append(el('div', { class: 'ipm-k ' + tone },
+        el('div', { class: 'ipm-k-head' }, el('span', { class: 'ipm-no', text: i + 1 }),
+          el('div', { class: 'ipm-k-title' }, el('b', { text: r.nama }), el('small', { text: r.sumber + ' · Monthly · bobot ' + r.bobot })),
+          el('span', { class: 'ipm-pill ' + tone, text: ipmToneTxt(r.ach) })),
+        el('div', { class: 'ipm-k-vals' }, nilai('Target', r.target), el('span', { class: 'ipm-arrow', text: '→' }), nilai('Realization', r.real)),
+        el('div', { class: 'ipm-k-bar' }, el('div', { class: 'ipm-track' }, el('div', { class: 'ipm-fill ' + tone, style: 'width:' + w.toFixed(1) + '%' }), el('div', { class: 'ipm-mark', title: '100%' })),
+          el('div', { class: 'ipm-k-ach' }, el('b', { class: tone, text: r.ach == null ? '—' : ipmAch(r.ach) + '%' }), el('small', { text: r.weighted == null ? '' : ipmAch(r.weighted / 100) + ' dari ' + r.bobot + ' poin' }))),
+        el('p', { class: 'ipm-k-note', text: r.catatan || 'File belum diunggah' })));
+    });
+    wrap.append(grid);
+
+    // tabel ringkas seperti di Sunfish (bisa dibuka)
+    wrap.append(el('details', { class: 'card section ipm-details' }, el('summary', { text: 'Lihat dalam bentuk tabel (seperti Sunfish)' }),
+      el('div', { class: 't-wrap', style: 'margin-top:12px' }, el('table', { class: 't' },
+        el('thead', null, el('tr', null, ['KPI', 'Bobot', 'Target', 'Realization', 'ACH (%)', 'Weighted'].map(function (h, i) { return el('th', { class: i > 0 ? 'n' : '', text: h }); }))),
         el('tbody', null, I.rows.map(function (r) {
-          var a = r.achRep != null ? r.achRep : r.ach;
-          return el('tr', null, el('td', { style: 'white-space:normal;min-width:200px' }, el('b', { text: r.nama }), el('div', { class: 'muted', style: 'font-size:12px', text: r.catatan || 'File belum diunggah' })),
-            el('td', { class: 'n', text: r.bobot }),
-            el('td', { class: 'n' }, el('b', { text: r.target == null ? '—' : r.rp ? fNum(r.target) : ipmNum(r.target) })),
-            el('td', { class: 'n' }, el('b', { text: r.real == null ? '—' : r.rp ? fNum(r.real) : ipmNum(r.real) })),
-            el('td', { class: 'n' }, ipmAch(r.achRep), r.beda ? el('div', { class: 'muted', style: 'font-size:11px', text: 'HRIS: ' + ipmAch(r.ach) }) : null),
-            el('td', { class: 'n', text: r.weightedRep == null ? '—' : ipmAch(r.weightedRep / 100) }), el('td', null, ipmTag(a)));
+          return el('tr', null, el('td', { style: 'white-space:normal', text: r.nama }), el('td', { class: 'n', text: r.bobot }), el('td', { class: 'n', text: fmtV(r, r.target) }), el('td', { class: 'n', text: fmtV(r, r.real) }),
+            el('td', { class: 'n' }, el('span', { class: 'ipm-v ' + ipmCls(r.ach), text: ipmAch(r.ach) })), el('td', { class: 'n', text: r.weighted == null ? '—' : ipmAch(r.weighted / 100) }));
         })),
-        el('tfoot', null, el('tr', { class: 'total' }, el('td', { text: 'Monthly Weighted (%)' }), el('td', { class: 'n', text: '100' }), el('td'), el('td'), el('td'), el('td', { class: 'n', text: ipmAch(I.totalReport / 100) }), el('td'))))),
-      I.beda ? el('p', { class: 'note warn', text: 'Defect: form HRIS menghitung Realization ÷ Target (Maximize), jadi ACH bisa tampil ' + ipmAch(I.rows[5].ach) + '% padahal menurut Defect Product Report hanya ' + ipmAch(I.rows[5].achRep) + '%. Cek dulu ACH yang muncul di HRIS dan konfirmasi ke atasan sebelum submit.' }) : null,
-      el('p', { class: 'note', text: 'Cara isi di Sunfish: MPP = index toko (target 3,5) · ESS = skor KPI final (target 100) · EAC = rupiah sales member · Cashless = % transaksi cashless, bukan % ACH (target 75,2) · Retail Knowledge = % achievement toko (target 95) · Defect = % ACH dari report (target 100). ACH dibatasi 110%. Centang Verify Achievement setelah ACH di Sunfish sesuai.' })));
+        el('tfoot', null, el('tr', { class: 'total' }, el('td', { text: 'Monthly Weighted (%)' }), el('td', { class: 'n', text: '100' }), el('td'), el('td'), el('td'), el('td', { class: 'n', text: ipmAch(I.total / 100) }))))),
+      el('p', { class: 'note', text: 'Cara isi di Sunfish: MPP = index toko (target 3,5) · ESS = skor KPI final (target 100) · EAC = rupiah sales member · Cashless = % transaksi cashless, bukan % ACH (target 75,2) · Retail Knowledge = % achievement toko (target 95) · Defect = % ACH dari report (target 100). Centang Verify Achievement setelah ACH di Sunfish sesuai.' })));
     wrap.append(ipmPicaCard(D, I, reload));
     return wrap;
   }
 
   function ipmPicaCard(D, I, reload) {
     var saran = IPM.saranPica(D.data), pica = JSON.parse(JSON.stringify(D.pica || {}));
-    var ids = I.rows.filter(function (r) { var a = r.achRep != null ? r.achRep : r.ach; return (a != null && a < 1) || pica[r.id]; });
-    var card = el('div', { class: 'card section' }, el('h3', { text: 'PICA (Problem Identification & Corrective Action)' }),
-      el('p', { class: 'sub', text: ids.length ? 'Untuk KPI yang belum tercapai. Ketuk Salin lalu tempel ke kolom yang sama di HRIS.' : 'Semua KPI tercapai — PICA tidak wajib.' }));
-    var LBL = [['problem', 'Problem Identification'], ['aksi', 'Corrective & Preventive Action'], ['indikator', 'PICA Completion Indicator']], TA = {};
+    var ids = I.rows.filter(function (r) { return (r.ach != null && r.ach < 1) || pica[r.id]; });
+    var card = el('div', { class: 'card section ipm-pica-card' },
+      el('div', { class: 'card-head' }, el('div', null, el('h3', { text: 'PICA' }),
+        el('p', { class: 'sub', text: ids.length ? ids.length + ' KPI belum tercapai. Ketuk Salin di tiap kolom lalu tempel ke kolom yang sama di Sunfish.' : 'Semua KPI tercapai — PICA tidak wajib diisi.' }))));
+    var LBL = [['problem', 'Problem Identification', '🔎'], ['aksi', 'Corrective & Preventive Action', '🛠'], ['indikator', 'PICA Completion Indicator', '🎯']], TA = {};
     ids.forEach(function (r) {
       var p = pica[r.id] || saran[r.id] || { problem: '', aksi: '', indikator: '' };
       pica[r.id] = { problem: p.problem, aksi: p.aksi, indikator: p.indikator };
-      var box = el('div', { class: 'ipm-pica' }, el('div', { class: 'ipm-pica-h' }, el('b', { text: r.nama }), ipmTag(r.achRep != null ? r.achRep : r.ach),
-        !D.pica[r.id] ? el('span', { class: 'tag tag-sm', text: 'saran otomatis' }) : null));
+      var tone = ipmTone(r.ach);
+      var box = el('div', { class: 'ipm-pica ' + tone }, el('div', { class: 'ipm-pica-h' },
+        el('b', { text: r.nama }), el('span', { class: 'ipm-pill ' + tone, text: 'ACH ' + ipmAch(r.ach) + '%' }),
+        !D.pica[r.id] ? el('span', { class: 'ipm-pill auto', text: 'saran otomatis' }) : null));
+      var cols = el('div', { class: 'ipm-pica-cols' });
       LBL.forEach(function (L) {
-        var ta = el('textarea', { class: 'ipm-ta', rows: '3', readonly: D.admin ? null : true });
+        var ta = el('textarea', { class: 'ipm-ta', rows: '4', readonly: D.admin ? null : true });
         ta.value = pica[r.id][L[0]] || '';
         (TA[r.id] = TA[r.id] || {})[L[0]] = ta;
         ta.addEventListener('input', function () { pica[r.id][L[0]] = ta.value; formDirty = true; });
-        box.append(el('div', { class: 'ipm-pica-f' }, el('div', { class: 'ipm-pica-l' }, el('span', { text: L[1] }),
-          el('button', { class: 'btn btn-ghost btn-sm', type: 'button', text: 'Salin', onclick: function () { copyText(ta.value).then(function () { toast(L[1] + ' disalin'); }); } })), ta));
+        cols.append(el('div', { class: 'ipm-pica-f' }, el('div', { class: 'ipm-pica-l' }, el('span', { text: L[2] + ' ' + L[1] }),
+          el('button', { class: 'ipm-copy', type: 'button', text: '⧉ Salin', onclick: function () { copyText(ta.value).then(function () { toast(L[1] + ' disalin'); }); } })), ta));
       });
+      box.append(cols);
       card.append(box);
     });
     if (D.admin && ids.length) {
@@ -7817,7 +7863,7 @@
         btn.disabled = true;
         api('ipmPica', { bulan: D.bulan, pica: pica }).then(function () { formDirty = false; toast('PICA disimpan'); reload(true); }).catch(function (e) { btn.disabled = false; toast(e.message, true); });
       } });
-      card.append(el('div', { class: 'inline', style: 'margin-top:12px' }, btn,
+      card.append(el('div', { class: 'inline', style: 'margin-top:14px;flex-wrap:wrap' }, btn,
         el('button', { class: 'btn btn-ghost', type: 'button', text: 'Pakai saran otomatis', onclick: function () {
           if (!confirm('Ganti isi PICA dengan saran otomatis dari angka bulan ini? (belum tersimpan sampai menekan Simpan PICA)')) return;
           Object.keys(TA).forEach(function (id) { if (!saran[id]) return; LBL.forEach(function (L) { TA[id][L[0]].value = saran[id][L[0]] || ''; pica[id][L[0]] = TA[id][L[0]].value; }); });
@@ -7834,10 +7880,10 @@
     function grup(judul, items) { items = items.filter(Boolean); if (items.length) G.push(el('div', { class: 'card section' }, el('h3', { text: judul }), el('div', { class: 'insights', style: 'margin-top:12px' }, items))); }
     var m = d.mpp || {}, ds = d.dash || {}, s = m.sales || ds.sales;
     grup('Sales', [
-      s ? k('Sales bulan ini', fRpShort(s.actual), 'Target ' + fRpShort(s.target) + ' · ' + fPct(s.actual / s.target) + (s.actual < s.target ? ' · kurang ' + fRpShort(s.target - s.actual) : ''), s.actual / s.target) : null,
-      ds.growth ? k('Growth vs tahun lalu', fPct(ds.growth.growth), 'Tahun lalu ' + fRpShort(ds.growth.ly) + ' · rencana ' + fPct(ds.growth.plan), ds.growth.growth >= ds.growth.plan ? 1 : 0) : null,
-      m.salesYtd ? k('Sales kumulatif (YTD)', fPct(m.salesYtd.actual / m.salesYtd.target), fRpShort(m.salesYtd.actual) + ' dari ' + fRpShort(m.salesYtd.target), m.salesYtd.actual / m.salesYtd.target) : null,
-      ds.growthYtd ? k('Growth YTD', fPct(ds.growthYtd.growth), 'Tahun lalu ' + fRpShort(ds.growthYtd.ly), ds.growthYtd.growth >= 0 ? 1 : 0) : null]);
+      s ? k('Sales bulan ini', ipmRpFull(s.actual), 'Target ' + ipmRpFull(s.target) + ' · ' + fPct(s.actual / s.target) + (s.actual < s.target ? ' · kurang ' + ipmRpFull(s.target - s.actual) : ''), s.actual / s.target) : null,
+      ds.growth ? k('Growth vs tahun lalu', fPct(ds.growth.growth), 'Tahun lalu ' + ipmRpFull(ds.growth.ly) + ' · rencana ' + fPct(ds.growth.plan), ds.growth.growth >= ds.growth.plan ? 1 : 0) : null,
+      m.salesYtd ? k('Sales kumulatif (YTD)', fPct(m.salesYtd.actual / m.salesYtd.target), ipmRpFull(m.salesYtd.actual) + ' dari ' + ipmRpFull(m.salesYtd.target), m.salesYtd.actual / m.salesYtd.target) : null,
+      ds.growthYtd ? k('Growth YTD', fPct(ds.growthYtd.growth), 'Tahun lalu ' + ipmRpFull(ds.growthYtd.ly), ds.growthYtd.growth >= 0 ? 1 : 0) : null]);
     var t = m.toko;
     grup('Man Power Performance', t ? [
       k('Index MPP toko', fDec(t.idx), 'Target 3,50 · ' + fPct(t.idx / 3.5), t.idx / 3.5),
@@ -7853,14 +7899,14 @@
     grup('Transaksi & Member', [
       c.bulan ? k('Cashless', fPct(c.bulan.pct), 'Target ' + fPct(c.bulan.target) + ' · ' + fNum(c.bulan.cash) + ' trx tunai dari ' + fNum(c.bulan.total), c.bulan.ach) : null,
       c.ytd ? k('Cashless YTD', fPct(c.ytd.pct), 'Achievement ' + fPct(c.ytd.ach), c.ytd.ach) : null,
-      e.bulan ? k('Sales member EAC', fPct(e.bulan.ach), fRpShort(e.bulan.actual) + ' dari ' + fRpShort(e.bulan.target) + (e.trx ? ' · ' + fNum(e.trx) + ' trx' : ''), e.bulan.ach) : null,
-      e.ytd ? k('EAC YTD', fPct(e.ytd.ach), fRpShort(e.ytd.actual) + ' dari ' + fRpShort(e.ytd.target), e.ytd.ach) : null]);
+      e.bulan ? k('Sales member EAC', fPct(e.bulan.ach), ipmRpFull(e.bulan.actual) + ' dari ' + ipmRpFull(e.bulan.target) + (e.trx ? ' · ' + fNum(e.trx) + ' trx' : ''), e.bulan.ach) : null,
+      e.ytd ? k('EAC YTD', fPct(e.ytd.ach), ipmRpFull(e.ytd.actual) + ' dari ' + ipmRpFull(e.ytd.target), e.ytd.ach) : null]);
     if (o) grup('OmniChannel', [
       k('Total kontribusi', fPct(o.actual, 2), 'Target ' + fPct(o.target, 1), o.ach),
-      k('Endless Aisle', fRpShort(o.ea.actual), 'Target ' + fRpShort(o.ea.target), o.ea.ach),
-      k('Eigerindo Voucher', fRpShort(o.voucher.actual), 'Target ' + fRpShort(o.voucher.target), o.voucher.ach),
-      k('Tax Invoice', fRpShort(o.tax.actual), 'Target ' + fRpShort(o.tax.target), o.tax.ach),
-      k('EASAP', fRpShort(o.easap.actual), 'Target ' + fRpShort(o.easap.target), o.easap.ach)]);
+      k('Endless Aisle', ipmRpFull(o.ea.actual), 'Target ' + ipmRpFull(o.ea.target), o.ea.ach),
+      k('Eigerindo Voucher', ipmRpFull(o.voucher.actual), 'Target ' + ipmRpFull(o.voucher.target), o.voucher.ach),
+      k('Tax Invoice', ipmRpFull(o.tax.actual), 'Target ' + ipmRpFull(o.tax.target), o.tax.ach),
+      k('EASAP', ipmRpFull(o.easap.actual), 'Target ' + ipmRpFull(o.easap.target), o.easap.ach)]);
     var rk = (d.rk || {}).toko, es = d.ess || {};
     grup('Knowledge & ESS', [
       rk ? k('Retail Knowledge', fPct(rk.ach), 'PK ' + fPct(rk.pk) + ' · SOP ' + fPct(rk.sop) + ' · VM ' + fPct(rk.vm), rk.ach / 0.95) : null,
