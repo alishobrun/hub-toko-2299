@@ -1972,3 +1972,4 @@ table.t.hris{font-size:13px}
 .ipm-komp-row.off{opacity:.55}
 .ipm-komp-row .ipm-dots{margin-top:0}
 @media (max-width:600px){.ipm-komp-row{grid-template-columns:1fr auto}.ipm-komp-row small{grid-column:1/-1;order:3}}
+.t tr.is-me td{background:#FFF4EC}

@@ -29,6 +29,7 @@ Login per orang: anggota tim mendaftar sendiri, lalu admin menyetujui. Akun pert
 - Kalau tab periode berikutnya belum ada, tab baru dibuat otomatis dari tab periode sebelumnya saat request pertama disetujui.
 - Lonceng notifikasi: admin melihat request, tukar shift, akun baru (bisa langsung disetujui), selisih kas, DSR, dan status tulis sheet. Tim melihat hasil request dan ajakan tukar shift.
 - Batas request untuk periode 24 s/d 23 adalah tanggal 21 bulan mulainya, pukul 23.59. Admin tetap bisa menambahkan.
+- **Blind Counting (Nov 2026):** menu Inventory → Blind Counting. Admin mengunggah file export BC dari WMS; tugas dibagi di browser (`assets/bc.js`) ke RA sesuai shift (OFF/cuti dilewati, 1 tugas per orang per hari, jumlah tugas & qty serata mungkin). Shift dari tab JADWAL yang terbit, atau draf Susun Jadwal bila belum terbit. NIK dari kolom A sheet JADWAL (bisa diisi admin). Hasil disimpan di tab `bc_jadwal`, peserta di `bc_atur`; unduh file NIK untuk WMS, Excel lengkap, atau salin teks WA. Semua tim bisa melihat tugasnya.
 
 ### Teknis
 

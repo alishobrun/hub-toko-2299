@@ -268,6 +268,7 @@
       { icon: 'search', id: 'cari', label: 'Cari Barang', desc: 'Lokasi bin per SKU, scan barcode' },
       { icon: 'tag', id: 'newarrival', label: 'New Arrival & Promo', desc: 'List promo bulanan: tag NEW ARRIVAL, Store Selected, lokasi bin' },
       { icon: 'swap', id: 'buatsto', label: 'Buat STO', desc: 'Scan SKU → bin terbaru → file template STO Enquiry' },
+      { icon: 'scan', id: 'blindcount', label: 'Blind Counting', desc: 'Jadwal BC bulanan per RA + file NIK untuk WMS' },
       { icon: 'inbox', id: 'putaway', label: 'Putaway', desc: 'Bin tujuan barang datang + file import CARE' },
       { icon: 'inbox', id: 'saranreq', label: 'Saran Request', desc: 'Laris tapi stok tipis/habis' }] },
     { id: 'kasg', label: 'Kas', icon: 'cash', color: '#22C55E', items: [
@@ -7731,6 +7732,198 @@
     load();
   }
 
+  /* ---------- Jadwal Blind Counting (export BC WMS → NIK per tugas, sesuai jadwal shift) ---------- */
+  var HARI_ID = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
+  function bcBacaFile(file) {
+    if (!window.XLSX) return Promise.reject(new Error('Pembaca Excel belum termuat, coba lagi'));
+    return file.arrayBuffer().then(function (buf) {
+      var wb = XLSX.read(buf, { type: 'array' });
+      return BC.bacaExport(XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: true, defval: '' }));
+    });
+  }
+  function bcBulanDepan(ym) { var p = ym.split('-').map(Number); p[1]++; if (p[1] > 12) { p[1] = 1; p[0]++; } return p[0] + '-' + ('0' + p[1]).slice(-2); }
+  function viewBlindCount(v) {
+    pageHead(v, 'Jadwal Blind Counting', 'Unggah file export blind counting dari WMS. Tugas dibagi rata ke RA sesuai jadwal shift (yang OFF/cuti dilewati), lalu unduh file NIK untuk diupload ke WMS.');
+    var tools = el('div', { class: 'toolbar2' }), body = el('div', null, skel(3));
+    v.append(tools, body);
+    var D = null, W = null; // W = jadwal yang sedang dikerjakan: { bulan, header, tugas, nama, kunci, peserta, file, ubah }
+    function load(bulan, lalu) {
+      api('bcData', { bulan: bulan || S.bcBulan || '' }).then(function (d) {
+        D = d; S.bcBulan = d.bulan;
+        if (!W || W.bulan !== d.bulan) W = d.jadwal && d.jadwal.data ? dariSimpanan(d.jadwal) : null;
+        if (lalu) lalu();
+        draw();
+      }).catch(function (e) { body.replaceChildren(errBox(e)); });
+    }
+    function dariSimpanan(j) {
+      var x = j.data;
+      return { bulan: D.bulan, header: x.header, tugas: x.tugas, nama: x.nama || {}, kunci: x.kunci || {}, peserta: x.peserta || [], file: j.file, ubah: false, diubah: j.diubah, oleh: j.oleh };
+    }
+    function pesertaAktif() { return (D.peserta || []).filter(function (p) { return p.ikut; }).map(function (p) { return { nama: p.nama, nik: p.nik }; }); }
+    function bagiUlang(pertahankanKunci) {
+      var ps = pesertaAktif();
+      if (!ps.length) { toast('Belum ada RA peserta. Atur di bagian Peserta.', true); return; }
+      var H = BC.bagi({ tugas: W.tugas, peserta: ps, shift: D.shift, kunci: pertahankanKunci ? W.kunci : {}, seed: Math.floor(Math.random() * 1e6) + 1 });
+      if (!pertahankanKunci) W.kunci = {};
+      W.nama = H.nama; W.peserta = ps; W.catatan = H.catatan; W.ubah = true;
+    }
+    function draw() {
+      var now = todayJkt().slice(0, 7), opsi = [now, bcBulanDepan(now)].concat(D.bulanList).concat([D.bulan]).filter(function (m, i, a) { return a.indexOf(m) === i; }).sort().reverse();
+      tools.replaceChildren(monthSel(opsi, D.bulan, function (m) { W = null; load(m); }));
+      var isi = [];
+      if (D.admin) isi.push(kartuUnggah(), kartuPeserta());
+      if (!W) {
+        isi.push(emptyCard(D.admin ? 'Belum ada jadwal blind counting ' + bulanLabel(D.bulan) + '. Unggah file export dari WMS di atas.' : 'Jadwal blind counting ' + bulanLabel(D.bulan) + ' belum dibuat admin.'));
+        body.replaceChildren.apply(body, isi); return;
+      }
+      isi.push(kartuSaya(), kartuRekap(), kartuTabel());
+      body.replaceChildren.apply(body, isi.filter(Boolean));
+    }
+    function kartuUnggah() {
+      var dz = dropZone({ accept: '.xlsx,.xls,.csv', judul: 'Unggah file export blind counting (WMS)', ket: 'mis. export-nik-2299-12-2026.xlsx · ketuk atau seret & lepas ke sini', onFiles: function (fs) {
+        var f = fs[0];
+        if (W && W.ubah && !confirm('Perubahan yang belum disimpan akan diganti file baru. Lanjut?')) return;
+        bcBacaFile(f).then(function (E) {
+          var mulai = function () {
+            W = { bulan: E.bulan, header: E.header, tugas: E.tugas, nama: {}, kunci: {}, peserta: [], file: f.name, ubah: true };
+            bagiUlang(false);
+            toast(E.tugas.length + ' tugas ' + bulanLabel(E.bulan) + ' dibagi ke ' + W.peserta.length + ' RA — cek lalu Simpan');
+          };
+          if (E.bulan !== D.bulan) { W = null; load(E.bulan, mulai); } else { mulai(); draw(); }
+        }).catch(function (e) { toast(e.message, true); });
+      } });
+      return el('div', { class: 'card section' }, dz,
+        el('p', { class: 'note', text: 'Shift diambil dari sheet JADWAL (tab yang sudah terbit). Tanggal yang belum ada di sheet memakai draf Susun Jadwal; kalau draf juga belum ada, semua RA dianggap masuk dan ditandai kuning.' }));
+    }
+    function kartuPeserta() {
+      var ps = D.peserta || [], ikut = ps.filter(function (p) { return p.ikut; });
+      var det = el('details', { class: 'card section' }, el('summary', null, el('b', { text: 'Peserta blind counting' }),
+        el('span', { class: 'muted', text: ' · ' + ikut.length + ' RA ikut' + (ikut.some(function (p) { return !p.nik; }) ? ' · ada yang belum punya NIK' : '') })));
+      if (!ps.length) { det.append(el('p', { class: 'note', text: 'Belum ada nama di jadwal bulan ini.' })); return det; }
+      var rows = ps.map(function (p) {
+        var cb = el('input', { type: 'checkbox', 'aria-label': 'Ikut ' + p.nama }); cb.checked = p.ikut;
+        var nik = el('input', { value: p.nik, inputmode: 'numeric', placeholder: 'NIK', style: 'width:110px', 'aria-label': 'NIK ' + p.nama });
+        var simpan = el('button', { type: 'button', class: 'btn btn-ghost btn-sm', onclick: function () {
+          simpan.disabled = true;
+          api('bcAtur', { nama: p.nama, nik: nik.value.trim() === (p.nikSumber === 'jadwal' ? p.nik : '') ? '' : nik.value.trim(), ikut: cb.checked })
+            .then(function () { toast('Peserta disimpan'); load(D.bulan); }).catch(function (e) { simpan.disabled = false; toast(e.message, true); });
+        } }, icon('check'), 'Simpan');
+        return el('tr', null, el('td', null, cb), el('td', { style: 'white-space:normal' }, p.nama, p.sl ? el('span', { class: 'tag', style: 'margin-left:6px', text: 'Store Leader' }) : null),
+          el('td', null, nik, el('div', { class: 'muted', style: 'font-size:12px', text: p.nikSumber === 'jadwal' ? 'dari sheet JADWAL' : p.nikSumber === 'admin' ? 'diisi admin' : 'belum ada' })), el('td', null, simpan));
+      });
+      det.append(el('div', { class: 'scroll-x', style: 'margin-top:8px' }, el('table', { class: 't jd-t' },
+        el('thead', null, el('tr', null, el('th', { text: 'Ikut' }), el('th', { text: 'Nama di jadwal' }), el('th', { text: 'NIK' }), el('th', { text: '' }))), el('tbody', null, rows))),
+        el('p', { class: 'note', text: 'Store Leader otomatis tidak ikut. Setelah mengubah peserta, tekan "Bagi ulang".' }));
+      return det;
+    }
+    function namaPendek(n) { return String(n || '').split(' ')[0]; }
+    function kartuSaya() {
+      if (!D.saya) return null;
+      var mine = W.tugas.filter(function (t) { return W.nama[t.id] === D.saya; });
+      if (!mine.length) return null;
+      var hari = todayJkt();
+      return el('div', { class: 'card section' }, el('h3', { text: 'Tugas saya · ' + mine.length + ' kategori' }),
+        mine.map(function (t) {
+          var lewat = t.tgl < hari, ini = t.tgl === hari;
+          return el('div', { class: 'kv-row' }, el('span', { class: ini ? 'c-warn' : lewat ? 'c-none' : '', text: (ini ? 'Hari ini · ' : '') + HARI_ID[weekday(t.tgl)] + ', ' + Number(t.tgl.slice(8)) + ' ' + bulanLabel(t.tgl.slice(0, 7)) }),
+            el('b', { text: t.nama4 + (t.nama2 ? ' ' + t.nama2 : '') + ' · ' + fNum(t.qty) + ' pcs' }));
+        }));
+    }
+    function kartuRekap() {
+      var ps = W.peserta.length ? W.peserta : pesertaAktif(), R = BC.rekap(W.tugas, ps, W.nama);
+      var maxQ = Math.max.apply(null, R.map(function (r) { return r.qty; }).concat([1]));
+      var masalah = BC.periksa(W.tugas, D.shift, W.nama), nM = Object.keys(masalah).length;
+      var belumJadwal = W.tugas.filter(function (t) { return !D.shift[t.tgl]; }).map(function (t) { return t.tgl; }).filter(function (x, i, a) { return a.indexOf(x) === i; });
+      var aksi = el('div', { class: 'row-btns' });
+      if (D.admin) {
+        aksi.append(
+          el('button', { type: 'button', class: 'btn btn-primary btn-sm', onclick: simpan }, icon('check'), W.ubah ? 'Simpan jadwal' : 'Tersimpan'),
+          el('button', { type: 'button', class: 'btn btn-ghost btn-sm', onclick: function () {
+            var k = Object.keys(W.kunci).length;
+            bagiUlang(k ? confirm('Pertahankan ' + k + ' tugas yang diubah manual?') : false); draw();
+          } }, icon('refresh'), 'Bagi ulang'),
+          el('button', { type: 'button', class: 'btn btn-ghost btn-sm', onclick: unduhNik }, icon('download'), 'File NIK (WMS)'));
+      }
+      aksi.append(el('button', { type: 'button', class: 'btn btn-ghost btn-sm', onclick: unduhLengkap }, icon('download'), 'Excel lengkap'),
+        el('button', { type: 'button', class: 'btn btn-ghost btn-sm', onclick: salinWa }, icon('whatsapp'), 'Salin untuk WA'));
+      return el('div', { class: 'card section' },
+        el('h3', { text: 'Rekap ' + bulanLabel(W.bulan) + ' · ' + W.tugas.length + ' tugas' }),
+        el('p', { class: 'note', style: 'margin-top:0', text: (W.ubah ? 'Belum disimpan' : 'Disimpan ' + fTime(W.diubah) + (W.oleh ? ' oleh ' + W.oleh : '')) + (W.file ? ' · ' + W.file : '') }),
+        R.map(function (r) {
+          return el('div', { style: 'margin:10px 0' }, el('div', { class: 'kv-row', style: 'border:0;padding:0 0 4px' },
+            el('span', { text: r.nama + (r.nik ? ' · ' + r.nik : ' · NIK belum ada') }), el('b', { text: r.tugas + ' tugas · ' + fNum(r.qty) + ' pcs' })), bar(r.qty, maxQ));
+        }),
+        nM ? el('p', { class: 'note warn', text: nM + ' tugas perlu dicek (tanda merah di tabel)' }) : null,
+        belumJadwal.length ? el('p', { class: 'note warn', text: 'Jadwal shift belum ada untuk ' + belumJadwal.length + ' tanggal (' + belumJadwal.map(function (t) { return Number(t.slice(8)); }).join(', ') + '). Semua RA dianggap masuk — cek lagi setelah jadwal terbit.' }) : null,
+        aksi);
+    }
+    function kartuTabel() {
+      var masalah = BC.periksa(W.tugas, D.shift, W.nama), ps = W.peserta.length ? W.peserta : pesertaAktif();
+      var rows = W.tugas.map(function (t, i) {
+        var n = W.nama[t.id] || '', s = D.shift[t.tgl], kode = s ? (s[n] || '-') : '?';
+        var sel;
+        if (D.admin) {
+          sel = el('select', { class: 'sel', 'aria-label': 'Petugas ' + t.id, style: 'min-width:130px' },
+            ps.map(function (p) { var sh = s ? (s[p.nama] || '-') : '?'; var o = el('option', { value: p.nama, text: namaPendek(p.nama) + ' (' + sh + ')' }); if (p.nama === n) o.selected = true; return o; }));
+          sel.addEventListener('change', function () { W.nama[t.id] = sel.value; W.kunci[t.id] = sel.value; W.ubah = true; draw(); });
+        }
+        var awal = i === 0 || W.tugas[i - 1].tgl !== t.tgl;
+        return el('tr', { style: awal && i ? 'border-top:2px solid var(--line)' : null, class: D.saya && n === D.saya ? 'is-me' : null },
+          el('td', { text: awal ? HARI_ID[weekday(t.tgl)].slice(0, 3) + ' ' + Number(t.tgl.slice(8)) : '' }),
+          el('td', { style: 'white-space:normal', text: t.mc4 + ' · ' + t.nama4 + (t.nama2 ? ' ' + t.nama2 : '') }),
+          el('td', { class: 'n', text: fNum(t.qty) }),
+          el('td', null, sel || namaPendek(n), W.kunci[t.id] ? el('span', { class: 'tag', style: 'margin-left:6px', text: 'manual' }) : null),
+          el('td', null, el('span', { class: 'tag ' + (kode === '?' ? 'tag-warn' : BC.KERJA[kode] ? '' : 'tag-bad'), text: kode === '?' ? 'belum ada' : kode })),
+          el('td', { style: 'white-space:normal;font-size:12.5px', class: masalah[t.id] ? 'c-bad' : 'muted', text: masalah[t.id] || t.id }));
+      });
+      return el('div', { class: 'card section', style: 'padding:0;overflow:hidden' }, el('div', { class: 'scroll-x' }, el('table', { class: 't' },
+        el('thead', null, el('tr', null, el('th', { text: 'Tanggal' }), el('th', { text: 'Kategori' }), el('th', { class: 'n', text: 'Qty' }), el('th', { text: 'Petugas' }), el('th', { text: 'Shift' }), el('th', { text: 'ID / Catatan' }))),
+        el('tbody', null, rows))));
+    }
+    function nikOf(n) { var p = W.peserta.concat(D.peserta || []).filter(function (x) { return x.nama === n; })[0]; return p ? String(p.nik || '') : ''; }
+    function simpan() {
+      var kosong = W.tugas.filter(function (t) { return !W.nama[t.id]; }).length;
+      if (kosong) { toast(kosong + ' tugas belum ada petugasnya', true); return; }
+      var ps = W.peserta.map(function (p) { return { nama: p.nama, nik: nikOf(p.nama) }; });
+      api('bcSimpan', { bulan: W.bulan, file: W.file, data: { header: W.header, tugas: W.tugas, nama: W.nama, kunci: W.kunci, peserta: ps } })
+        .then(function (r) { W.ubah = false; W.diubah = r.diubah; W.oleh = S.user.nama; W.peserta = ps; toast('Jadwal blind counting ' + bulanLabel(W.bulan) + ' disimpan'); draw(); })
+        .catch(function (e) { toast(e.message, true); });
+    }
+    function unduhNik() {
+      var tanpa = W.tugas.filter(function (t) { return !nikOf(W.nama[t.id]); });
+      if (tanpa.length) { toast('NIK belum ada untuk: ' + tanpa.map(function (t) { return namaPendek(W.nama[t.id]); }).filter(function (x, i, a) { return a.indexOf(x) === i; }).join(', ') + '. Isi di bagian Peserta.', true); return; }
+      var H = W.header && W.header.length ? W.header : ['Date', 'MC Lvl 4', 'MC4 Name', 'MC Lvl 2', 'MC2 Name', 'Quantity', 'Blind Counting ID', 'NIK'];
+      var val = { 'date': function (t) { return BC.tglWms(t.tgl); }, 'mc lvl 4': function (t) { return t.mc4; }, 'mc4 name': function (t) { return t.nama4; }, 'mc lvl 2': function (t) { return t.mc2; },
+        'mc2 name': function (t) { return t.nama2; }, 'quantity': function (t) { return t.qty; }, 'blind counting id': function (t) { return t.id; }, 'nik': function (t) { return nikOf(W.nama[t.id]); } };
+      var aoa = [H].concat(W.tugas.map(function (t) { return H.map(function (h) { var f = val[String(h).toLowerCase()]; return f ? f(t) : ''; }); }));
+      var wb = XLSX.utils.book_new(), ws = XLSX.utils.aoa_to_sheet(aoa);
+      ws['!cols'] = H.map(function () { return { wch: 18 }; });
+      XLSX.utils.book_append_sheet(wb, ws, 'Worksheet');
+      var p = W.bulan.split('-');
+      XLSX.writeFile(wb, 'jadwal-BC-' + CFG.STORE + '-' + p[1] + '-' + p[0] + '-NIK.xlsx');
+      toast('File NIK diunduh — siap diupload ke WMS');
+    }
+    function unduhLengkap() {
+      var rows = [['Tanggal', 'Hari', 'MC Lvl 4', 'MC4 Name', 'MC2 Name', 'Qty', 'Blind Counting ID', 'NIK', 'Nama RA', 'Shift']].concat(W.tugas.map(function (t) {
+        var n = W.nama[t.id] || '', s = D.shift[t.tgl];
+        return [BC.tglWms(t.tgl), HARI_ID[weekday(t.tgl)], t.mc4, t.nama4, t.nama2, t.qty, t.id, nikOf(n), n, s ? (s[n] || '-') : 'belum ada jadwal'];
+      }));
+      var R = BC.rekap(W.tugas, W.peserta.length ? W.peserta : pesertaAktif(), W.nama);
+      var rk = [['NIK', 'Nama', 'Jumlah tugas', 'Total qty', 'Qty terbesar']].concat(R.map(function (r) { return [nikOf(r.nama), r.nama, r.tugas, r.qty, r.terbesar ? r.terbesar.nama4 + ' (' + r.terbesar.qty + ') ' + BC.tglWms(r.terbesar.tgl) : '']; }));
+      var p = W.bulan.split('-');
+      xlsxDownload('jadwal-BC-' + CFG.STORE + '-' + p[1] + '-' + p[0] + '-lengkap', [{ name: 'Jadwal BC', rows: rows }, { name: 'Rekap per RA', rows: rk }]);
+    }
+    function salinWa() {
+      var by = {}, urut = [];
+      W.tugas.forEach(function (t) { if (!by[t.tgl]) { by[t.tgl] = []; urut.push(t.tgl); } by[t.tgl].push(t); });
+      var txt = '*Jadwal Blind Counting ' + bulanLabel(W.bulan) + '*\n' + urut.map(function (d) {
+        return '\n' + HARI_ID[weekday(d)] + ', ' + Number(d.slice(8)) + '\n' + by[d].map(function (t) { return '• ' + namaPendek(W.nama[t.id]) + ': ' + t.nama4 + (t.nama2 ? ' ' + t.nama2 : '') + ' (' + t.qty + ')'; }).join('\n');
+      }).join('\n');
+      copyText(txt).then(function () { toast('Teks jadwal disalin, tinggal tempel di grup WA'); });
+    }
+    load();
+  }
+
   /* ---------- IPM & KPI bulanan (10 file KPI → form IPM HRIS, KPI toko, kartu RA) ---------- */
   function viewIpm(v) {
     pageHead(v, 'IPM & KPI Bulanan', 'Isian form IPM (HRIS), KPI toko dan kartu KPI tiap RA — dihitung dari 10 file KPI bulanan.');
@@ -8225,7 +8418,7 @@
     beranda: viewBeranda, briefing: viewBriefing, mingguan: viewMingguan, omni: viewOmni, kesehatan: viewKesehatan, pengumuman: viewPengumuman, handover: viewHandover, todo: viewTodo, feedback: viewFeedback, apresiasi: viewApresiasi, dokumentasi: viewDokumentasi, monitoring: viewMonitoring, trend: viewTrend, ra: viewRA, produk: viewProduk, customer: viewCustomer,
     stok: viewStok, stokart: viewStokArt, saranreq: viewSaranReq, display: viewDisplay, cari: viewCari, unggahbin: viewUnggahBin, unggahdata: viewUnggahData, newarrival: viewNewArrival, putaway: viewPutaway, buatsto: viewBuatSto, kas: viewKas, 'kas-rekap': viewKasRekap, 'kas-setor': viewKasSetor, 'kas-petty': viewKasPetty, unggah: viewUnggah,
     jadwal: viewJadwal, jadwaldraf: viewJadwalDraf, persetujuan: viewPersetujuan, targetadm: viewTargetAdm, pengaturan: viewPengaturan, request: viewRequest, tukar: viewTukar, simpanan: viewSimpanan,
-    akun: viewAkun, admin: viewAdmin, aktivitas: viewAktivitas, pica: viewPica, ipm: viewIpm, katalog: viewKatalog, kabari: viewKabari, studio: viewStudio
+    akun: viewAkun, admin: viewAdmin, aktivitas: viewAktivitas, pica: viewPica, ipm: viewIpm, blindcount: viewBlindCount, katalog: viewKatalog, kabari: viewKabari, studio: viewStudio
   });
   render();
 })();

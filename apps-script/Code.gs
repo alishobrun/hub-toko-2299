@@ -11,7 +11,7 @@
 /** Versi kode. WAJIB dinaikkan setiap kali Code.gs diubah (format yyyy-MM-dd.n),
  *  lalu simpan ke GitHub (alishobrun/hub-toko-2299) SEBELUM dipasang. Halaman Kesehatan Data
  *  membandingkan angka ini dengan GitHub supaya kode yang dipasang di luar GitHub ketahuan. */
-const KODE_VERSI = '2026-11-27.2';
+const KODE_VERSI = '2026-11-28.1';
 
 const CFG = {
   STORE: '2299',
@@ -112,7 +112,10 @@ const TABS = {
   // promo umum toko untuk katalog pelanggan (dari juknis promo / web Integrated Hub), diisi admin
   katalog_promo: ['id', 'judul', 'jenis', 'mulai', 'selesai', 'syarat', 'produk', 'aktif', 'diubah', 'oleh', 'sumber', 'ket'],
   // IPM & KPI bulanan: angka toko hasil baca 10 file KPI (JSON per bulan) + PICA isian admin
-  ipm: ['bulan', 'data', 'pica', 'diubah', 'oleh']
+  ipm: ['bulan', 'data', 'pica', 'diubah', 'oleh'],
+  // Jadwal blind counting per bulan (JSON tugas + petugas) dan pengaturan peserta (NIK, ikut/tidak)
+  bc_jadwal: ['bulan', 'data', 'file', 'diubah', 'oleh'],
+  bc_atur: ['nama', 'nik', 'ikut', 'diubah', 'oleh']
 };
 
 const PECAHAN = [100000, 50000, 20000, 10000, 5000, 2000, 1000, 500, 200, 100];
@@ -3675,6 +3678,114 @@ Object.assign(API, {
       writeAll_('omni_target', keep);
       log_(a.username, 'target omnichannel', bulan);
       return true;
+    });
+  }
+});
+
+/* ===================== Jadwal Blind Counting ===================== */
+/* File export BC dari WMS dibaca & dibagi di browser admin (assets/bc.js). Mesin menyediakan bahan:
+ * peserta (RA di jadwal bulan itu, tanpa Store Leader), NIK (kolom A sheet JADWAL / isian admin) dan shift per tanggal
+ * (tab jadwal yang sudah terbit; bila belum ada, dari draf Susun Jadwal). */
+const BC_REST_ = { OFF: 1, CT: 1, CUTI: 1 };
+/** NIK per nama dari kolom A tab-tab jadwal terbaru. */
+function jadwalNik_() {
+  return cached_('jadwalnik_' + today_(), 3600, function () {
+    const ss = SpreadsheetApp.openById(CFG.JADWAL_SHEET_ID);
+    const sheets = ss.getSheets().slice().reverse(), out = {};
+    let n = 0;
+    for (let i = 0; i < sheets.length && n < 4; i++) {
+      if (!monthsFromName_(sheets[i].getName()).length) continue;
+      n++;
+      sheets[i].getRange('A5:B16').getDisplayValues().forEach(function (r) {
+        const nik = String(r[0]).replace(/\D/g, ''), nm = String(r[1]).trim();
+        if (nm && nik.length >= 5 && !out[nm]) out[nm] = nik;
+      });
+    }
+    return out;
+  });
+}
+function bcBaca_(bulan) {
+  const r = read_('bc_jadwal').filter(function (x) { return String(x.bulan) === bulan; })[0];
+  if (!r) return null;
+  let d = null;
+  try { d = JSON.parse(String(r.data || '')); } catch (e) { d = null; }
+  return d ? { data: d, file: String(r.file || ''), diubah: String(r.diubah || ''), oleh: namaUser_(String(r.oleh || '')) } : null;
+}
+/** Shift per tanggal di bulan itu: { shift: {tgl: {nama: kode}}, sumber: {tgl: 'terbit'|'draf'} }. */
+function bcShift_(bulan) {
+  const map = jadwalMap_(), shift = {}, sumber = {};
+  const q = bulan.split('-').map(Number), dim = new Date(Date.UTC(q[0], q[1], 0)).getUTCDate();
+  const draf = {};
+  for (let d = 1; d <= dim; d++) {
+    const t = bulan + '-' + pad_(d);
+    const m = map[t];
+    if (m && Object.keys(m).some(function (n) { return String(m[n] || '').trim(); })) { shift[t] = m; sumber[t] = 'terbit'; continue; }
+    const p = periodOf_(t);
+    if (!(p.start in draf)) { const x = jdBaca_(p.start); draf[p.start] = x && x.data && x.data.tanggal ? x.data : null; }
+    const D = draf[p.start];
+    if (!D) continue;
+    const i = D.tanggal.indexOf(t);
+    if (i < 0) continue;
+    const mm = {}; (D.staf || []).forEach(function (s) { mm[s.nama] = String((s.shift || [])[i] || ''); });
+    shift[t] = mm; sumber[t] = 'draf';
+  }
+  return { shift: shift, sumber: sumber };
+}
+Object.assign(API, {
+  /** Bahan & hasil jadwal BC satu bulan. Semua tim boleh melihat; hanya admin yang menyusun. */
+  bcData: function (req) {
+    const u = auth_(req);
+    let bulan = String(req.bulan || '');
+    const tersimpan = read_('bc_jadwal').map(function (x) { return String(x.bulan); }).filter(function (b) { return /^\d{4}-\d{2}$/.test(b); }).sort().reverse();
+    if (!/^\d{4}-\d{2}$/.test(bulan)) bulan = tersimpan.indexOf(today_().slice(0, 7)) >= 0 || !tersimpan.length ? today_().slice(0, 7) : tersimpan[0];
+    const simpan = bcBaca_(bulan);
+    const out = { admin: u.role === 'admin', bulan: bulan, bulanList: tersimpan, jadwal: simpan, saya: '' };
+    const sh = bcShift_(bulan);
+    out.shift = sh.shift; out.sumber = sh.sumber;
+    // nama saya di jadwal (untuk menandai tugas sendiri)
+    const namaJ = {}; Object.keys(sh.shift).forEach(function (t) { Object.keys(sh.shift[t]).forEach(function (n) { namaJ[n] = 1; }); });
+    if (simpan && simpan.data && simpan.data.peserta) simpan.data.peserta.forEach(function (p) { namaJ[p.nama] = 1; });
+    out.saya = resolveNamaJadwal_(u, Object.keys(namaJ)) || '';
+    if (u.role !== 'admin') return out;
+    const sl = slNames_(), atur = {};
+    read_('bc_atur').forEach(function (x) { atur[String(x.nama)] = x; });
+    const nik = jadwalNik_();
+    out.peserta = Object.keys(namaJ).filter(function (n) { return !/^HL\b/i.test(n); }).map(function (n) {
+      const a = atur[n] || {}, sl1 = sl.some(function (s) { return sameName_(s, n); });
+      const nk = String(a.nik || '').trim() || nik[n] || '';
+      const ikut = a.ikut === '' || a.ikut == null ? !sl1 : String(a.ikut) === 'ya';
+      return { nama: n, nik: nk, nikSumber: String(a.nik || '').trim() ? 'admin' : nik[n] ? 'jadwal' : '', ikut: ikut, sl: sl1 };
+    }).sort(function (a, b) { return a.nama < b.nama ? -1 : 1; });
+    return out;
+  },
+  /** Atur peserta BC (admin): NIK dan ikut/tidak. */
+  bcAtur: function (req) {
+    const a = auth_(req, true);
+    const nama = String(req.nama || '').trim();
+    if (!nama) throw new Error('Nama kosong');
+    const nik = String(req.nik == null ? '' : req.nik).replace(/\D/g, '');
+    return withLock_(function () {
+      const ada = read_('bc_atur').some(function (x) { return String(x.nama) === nama; });
+      const rec = { nama: nama, nik: nik, ikut: req.ikut ? 'ya' : 'tidak', diubah: now_(), oleh: a.username };
+      if (ada) updateRow_('bc_atur', 'nama', nama, rec); else append_('bc_atur', rec);
+      log_(a.username, 'atur peserta BC', nama + ' · ' + (req.ikut ? 'ikut' : 'tidak ikut') + (nik ? ' · NIK ' + nik : ''));
+      return { ok: true };
+    });
+  },
+  /** Simpan jadwal BC satu bulan (admin). data: { header, tugas[], nama{id: nama}, peserta[] } */
+  bcSimpan: function (req) {
+    const a = auth_(req, true);
+    const bulan = String(req.bulan || '');
+    if (!/^\d{4}-\d{2}$/.test(bulan)) throw new Error('Bulan tidak valid');
+    const d = req.data || {};
+    if (!Array.isArray(d.tugas) || !d.tugas.length) throw new Error('Tidak ada tugas');
+    const json = JSON.stringify({ header: d.header || [], tugas: d.tugas, nama: d.nama || {}, peserta: d.peserta || [], kunci: d.kunci || {}, disimpan: now_() });
+    if (json.length > 48000) throw new Error('Jadwal BC terlalu besar untuk disimpan (' + json.length + ' karakter)');
+    return withLock_(function () {
+      const rec = { bulan: bulan, data: json, file: String(req.file || '').slice(0, 120), diubah: now_(), oleh: a.username };
+      if (read_('bc_jadwal').some(function (x) { return String(x.bulan) === bulan; })) updateRow_('bc_jadwal', 'bulan', bulan, rec); else append_('bc_jadwal', rec);
+      log_(a.username, 'simpan jadwal BC', bulan + ' · ' + d.tugas.length + ' tugas');
+      return { bulan: bulan, diubah: rec.diubah };
     });
   }
 });
