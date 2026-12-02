@@ -6732,7 +6732,8 @@
           el('p', { class: 'muted', style: 'margin:6px 0 0', text: 'Link folder Pak Fany belum diatur (admin: Pengaturan → Dokumentasi video).' }),
         belumF.length ? el('div', { class: 'dok-belum' }, belumF.map(function (x) {
           return el('div', { class: 'dok-belum-row' },
-            el('span', { text: dShort(x.tanggal) + ' · ' + (x.jenis === 'OPENING' ? 'Opening' : 'Closing') + ' · ' + titleCase(x.oleh) + ' · ' + fmtMB(x.size) }),
+            el('span', null, dShort(x.tanggal) + ' · ' + (x.jenis === 'OPENING' ? 'Opening' : 'Closing') + ' · ' + titleCase(x.oleh) + ' · ' + fmtMB(x.size),
+              x.fany && x.fany.besar ? el('small', { class: 'dok-besar', text: ' · lebih dari 50 MB, tidak bisa disalin otomatis: unggah manual, atau unggah ulang dari HP dengan "Ganti video lama" supaya dikompres' }) : null),
             el('button', { type: 'button', class: 'btn btn-ghost btn-sm', text: 'Sudah', onclick: function (e) { tandai([x], e.currentTarget); } }));
         }), belumF.length > 1 ? el('button', { type: 'button', class: 'btn btn-ghost btn-sm', style: 'margin-top:6px', text: 'Tandai semua (' + belumF.length + ') sudah', onclick: function (e) { tandai(belumF, e.currentTarget); } }) : null) : null,
         isAdmin() ? el('button', { type: 'button', class: 'btn btn-ghost btn-sm', style: 'margin-top:8px', onclick: function (e) {
@@ -6757,7 +6758,7 @@
                 icon('video'), el('span', null, el('b', { text: (x.jenis === 'OPENING' ? 'Opening' : 'Closing') + (kembar > 1 ? ' ' : '') }, kembar > 1 ? el('i', { class: 'dok-kembar', text: kembar + ' video' }) : null), el('small', { text: titleCase(x.oleh) + ' · ' + x.jam + ' · ' + fmtMB(x.size) }),
                   el('span', { class: 'dok-dua' }, el('i', { class: 'ok', text: '✓ Drive toko' }),
                     el('i', { class: x.fany && x.fany.ok ? 'ok' : x.fany && x.fany.antre ? 'antre' : 'belum', title: x.fany && x.fany.ok ? 'Tersalin ' + x.fany.waktu : '',
-                      text: x.fany && x.fany.ok ? '✓ Pak Fany' : '⏳ Pak Fany' }))));
+                      text: x.fany && x.fany.ok ? '✓ Pak Fany' : x.fany && x.fany.besar ? '⚠ Pak Fany (>50 MB)' : '⏳ Pak Fany' }))));
             })));
         })) : el('div', { class: 'empty', text: 'Belum ada video di bulan ini' }));
     }

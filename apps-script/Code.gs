@@ -11,7 +11,7 @@
 /** Versi kode. WAJIB dinaikkan setiap kali Code.gs diubah (format yyyy-MM-dd.n),
  *  lalu simpan ke GitHub (alishobrun/hub-toko-2299) SEBELUM dipasang. Halaman Kesehatan Data
  *  membandingkan angka ini dengan GitHub supaya kode yang dipasang di luar GitHub ketahuan. */
-const KODE_VERSI = '2026-12-02.1';
+const KODE_VERSI = '2026-12-02.2';
 
 const CFG = {
   STORE: '2299',
@@ -2741,7 +2741,7 @@ Object.assign(API, {
     const p = PropertiesService.getScriptProperties();
     const kirim = dokTerkirim_(), antre = {};
     read_('dok_antre').forEach(function (r) { antre[String(r.file_id)] = String(r.didaftar || ''); });
-    items.forEach(function (x) { const k = kirim[x.id]; x.fany = k ? { ok: true, waktu: k.waktu, link: k.link } : antre[x.id] ? { ok: false, antre: antre[x.id] } : { ok: false }; });
+    items.forEach(function (x) { const k = kirim[x.id]; x.fany = k ? { ok: true, waktu: k.waktu, link: k.link } : x.size > DOK_PA_MAKS ? { ok: false, besar: true } : antre[x.id] ? { ok: false, antre: antre[x.id] } : { ok: false }; });
     return { bulan: bulan, items: items, bulanTersedia: JSON.parse(bl), today: today_(), sekarang: Utilities.formatDate(new Date(), CFG.TZ, 'HH:mm'),
       mundur: DOK_MUNDUR_HARI,
       batasOpen: Number(set.dok_batas_open), batasClose: Number(set.dok_batas_close), maxMb: Number(set.dok_max_mb),
@@ -2826,6 +2826,7 @@ Object.assign(API, {
  * Alur Power Automate (akun Microsoft toko) membaca dok_antre, menyalin file dari Google Drive ke folder
  * OneDrive Pak Fany, lalu menambah baris di dok_terkirim. Basecamp merapikan antrean tiap 15 menit. */
 const DOK_ANTRE_MAKS = 15;
+const DOK_PA_MAKS = 50 * 1048576; // batas "Get file content" Google Drive di Power Automate; lebih besar → unggah manual
 /** Panggil mesin upload (Upload.gs di akun pemilik folder) dengan tiket bertanda tangan. */
 function dokMesin_(action, u, extra) {
   const p = PropertiesService.getScriptProperties();
@@ -2853,7 +2854,8 @@ function dokAntre_(semua) {
   while (it.hasNext()) { const m = String(it.next().getName()).match(/^(\d{4}-\d{2})/); if (m && (semua || m[1] === bulanIni || m[1] === bulanLalu)) bulan.push(m[1]); }
   let semuaVid = [];
   bulan.forEach(function (b) { semuaVid = semuaVid.concat(dokBaca_(b)); });
-  const belum = semuaVid.filter(function (x) { return !kirim[x.id]; })
+  const besar = semuaVid.filter(function (x) { return !kirim[x.id] && x.size > DOK_PA_MAKS; }).length;
+  const belum = semuaVid.filter(function (x) { return !kirim[x.id] && x.size <= DOK_PA_MAKS; })
     .sort(function (a, b) { return a.tanggal === b.tanggal ? (a.jam < b.jam ? -1 : 1) : (a.tanggal < b.tanggal ? -1 : 1); }); // yang lama dulu
   const lama = {}; read_('dok_antre').forEach(function (r) { lama[String(r.file_id)] = String(r.didaftar || ''); });
   const rows = belum.slice(0, DOK_ANTRE_MAKS).map(function (x) {
@@ -2863,7 +2865,7 @@ function dokAntre_(semua) {
   if (sebelum !== sesudah) withLock_(function () { writeAll_('dok_antre', rows); });
   if (semua) PropertiesService.getScriptProperties().setProperty('DOK_SISA', String(belum.length));
   try { dokPaTulis_(rows); } catch (e) { Logger.log('dok pa tulis: ' + e); }
-  return { antre: rows.length, belum: belum.length, terkirim: Object.keys(kirim).length };
+  return { antre: rows.length, belum: belum.length, besar: besar, terkirim: Object.keys(kirim).length };
 }
 
 /* ---------- Jalur Power Automate lewat Google Drive (tanpa konektor Google Sheets yang sering kena 429) ----------

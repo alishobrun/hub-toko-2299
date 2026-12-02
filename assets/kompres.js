@@ -7,7 +7,9 @@
   'use strict';
   var BASE = (document.currentScript && document.currentScript.src || '').replace(/[^/]*$/, '');
   var LIB = { box: BASE + 'vendor/mp4box.all.min.js?v=0.5.2', mux: BASE + 'vendor/mp4-muxer.js?v=5.2.2' };
-  var FPS = 30, LONG = 1280, SHORT = 720, BITRATE = 1500000;
+  var FPS = 30, LONG = 1280, SHORT = 720, BITRATE = 1500000, BITRATE_MIN = 350000;
+  // Power Automate (Google Drive) hanya bisa menyalin file ≤ 50 MB ke folder Pak Fany → hasil dibidik ≤ 45 MB
+  var TARGET_BYTES = 45 * 1048576;
 
   function muat(src) {
     return new Promise(function (ok, no) {
@@ -147,12 +149,12 @@
     L -= L % 2; P -= P % 2;
     return tegak ? { w: P, h: L } : { w: L, h: P };
   }
-  function pilihEncoder(W, H) {
+  function pilihEncoder(W, H, bitrate) {
     var cands = ['avc1.640028', 'avc1.4d0028', 'avc1.42e028', 'avc1.42e01f'];
     var i = 0;
     function coba() {
       if (i >= cands.length) return Promise.reject(galat('HP tidak bisa membuat video H.264', 'dukung'));
-      var cfg = { codec: cands[i++], width: W, height: H, bitrate: BITRATE, bitrateMode: 'variable', framerate: FPS, avc: { format: 'avc' }, latencyMode: 'quality' };
+      var cfg = { codec: cands[i++], width: W, height: H, bitrate: bitrate, bitrateMode: 'variable', framerate: FPS, avc: { format: 'avc' }, latencyMode: 'quality' };
       return window.VideoEncoder.isConfigSupported(cfg).then(function (r) { return r.supported ? r.config || cfg : coba(); }, coba);
     }
     return coba();
@@ -199,7 +201,13 @@
       var o = ukuranOut(segs[0].video); W = o.w; H = o.h;
       return Promise.all(segs.map(function (g) { return cfgDecoder(g.video).then(function (c) { g.dcfg = c; }); }));
     }).then(function () {
-      return pilihEncoder(W, H);
+      // bitrate menyesuaikan durasi supaya file ≤ 45 MB (suara disalin apa adanya, jadi ukurannya sudah diketahui)
+      var audioBytes = 0;
+      segs.forEach(function (g) { if (g.audio) g.audio.samples.forEach(function (x) { audioBytes += x.size; }); });
+      var detik = Math.max(1, total / 1e6);
+      var br = Math.floor((TARGET_BYTES * 0.94 - audioBytes - 200000) * 8 / detik);
+      br = Math.max(BITRATE_MIN, Math.min(BITRATE, br));
+      return pilihEncoder(W, H, br);
     }).then(function (cfg) {
       encCfg = cfg;
       target = new window.Mp4Muxer.ArrayBufferTarget();
