@@ -1973,3 +1973,8 @@ table.t.hris{font-size:13px}
 .ipm-komp-row .ipm-dots{margin-top:0}
 @media (max-width:600px){.ipm-komp-row{grid-template-columns:1fr auto}.ipm-komp-row small{grid-column:1/-1;order:3}}
 .t tr.is-me td{background:#FFF4EC}
+
+.dok-dobel{border:1px solid var(--warn,#E2A13B);background:color-mix(in srgb,var(--warn,#E2A13B) 10%,transparent);border-radius:12px;padding:12px 14px;margin-top:10px;display:flex;flex-direction:column;gap:8px}
+.dok-dobel ul{margin:0;padding-left:18px;font-size:13px}
+.dok-dobel-btn{display:flex;flex-wrap:wrap;gap:8px}
+.dok-kembar{font-style:normal;font-size:11px;font-weight:600;padding:1px 6px;border-radius:999px;background:var(--warn,#E2A13B);color:#fff;margin-left:4px}

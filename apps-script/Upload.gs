@@ -39,7 +39,7 @@ function doPost(e) {
   try {
     const req = JSON.parse((e && e.postData && e.postData.contents) || '{}');
     const t = cekTiket_(req.tiket);
-    const fn = { start: start_, chunk: chunk_, cek: cek_, selesai: selesai_ }[req.action];
+    const fn = { start: start_, chunk: chunk_, cek: cek_, selesai: selesai_, buang: buang_ }[req.action];
     if (!fn) throw new Error('Aksi tidak dikenal');
     res = { ok: true, data: fn(req, t) };
   } catch (err) {
@@ -164,6 +164,19 @@ function selesai_(req, t) {
   try { f.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW); } catch (e) { /* kebijakan akun */ }
   CacheService.getScriptCache().removeAll(['s_' + t.id, 'n_' + t.id]);
   return { done: true, id: f.getId(), nama: f.getName(), size: f.getSize() };
+}
+
+/** Buang video lama ke Sampah saat diganti dari Basecamp (tiket berisi g = daftar file id). Hanya video dokumentasi buatan Basecamp. */
+function buang_(req, t) {
+  const ids = (t.g || []).slice(0, 5);
+  if (!ids.length) throw new Error('Tidak ada video');
+  let n = 0;
+  ids.forEach(function (id) {
+    const f = DriveApp.getFileById(String(id));
+    if (!/^\d{4}-\d{2}-\d{2} (OPENING|CLOSING) /.test(f.getName()) || String(f.getDescription() || '').indexOf('Basecamp 2299') !== 0) throw new Error('Bukan video dokumentasi Basecamp');
+    f.setTrashed(true); n++;
+  });
+  return { dibuang: n };
 }
 
 /** Pembersihan video lama ke Sampah. RETENSI_HARI = 0 berarti mati. */

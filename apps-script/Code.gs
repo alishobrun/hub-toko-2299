@@ -11,7 +11,7 @@
 /** Versi kode. WAJIB dinaikkan setiap kali Code.gs diubah (format yyyy-MM-dd.n),
  *  lalu simpan ke GitHub (alishobrun/hub-toko-2299) SEBELUM dipasang. Halaman Kesehatan Data
  *  membandingkan angka ini dengan GitHub supaya kode yang dipasang di luar GitHub ketahuan. */
-const KODE_VERSI = '2026-11-28.1';
+const KODE_VERSI = '2026-12-02.1';
 
 const CFG = {
   STORE: '2299',
@@ -95,6 +95,7 @@ const TABS = {
   serah_terima: ['kode', 'tahu_user', 'tahu_nama', 'tahu_waktu', 'penyetor_user', 'penyetor_nama', 'diubah', 'oleh', 'pihak', 'ttd_waktu'],
   dok_antre: ['file_id', 'nama', 'tanggal', 'jenis', 'mb', 'didaftar'],
   dok_terkirim: ['file_id', 'nama', 'waktu', 'link', 'catatan'],
+  dok_ganti: ['file_id', 'nama', 'waktu', 'oleh', 'baru', 'status'], // video lama yang diganti (dibuang / menunggu dihapus manual)
   putaway_tpl: ['kategori', 'bin_sell', 'bin_wa', 'diubah', 'oleh'],
   master_sku: ['sku', 'varian', 'ukuran', 'nama', 'lv2', 'lv3', 'lv4'],
   tag_na: ['sku', 'bulan', 'username', 'nama', 'waktu'],
@@ -2753,6 +2754,40 @@ Object.assign(API, {
   dokPaInfo: function (req) { auth_(req, true); const r = dokAntre_(false); const n = dokPaBaca_(); return { antreFile: dokPaFile_().getId(), tandaFolder: dokPaTanda_().getId(), tandaUrl: dokPaTanda_().getUrl(), antre: r.antre, dibaca: n }; },
 
   /** Petugas menandai video sudah diunggah manual ke folder Pak Fany (opsi semi-otomatis). */
+  /** Ganti video lama dengan yang baru diunggah: video lama dibuang ke sampah lewat mesin upload (akun pemilik folder).
+   *  Bila mesin upload belum mendukung, video lama disembunyikan dari Basecamp & antrean, admin diberi tahu untuk menghapus manual. */
+  dokGanti: function (req) {
+    const u = auth_(req);
+    const lama = (req.lama || []).map(String).filter(function (x) { return /^[\w-]{10,}$/.test(x); }).slice(0, 5);
+    const baru = String(req.baru || '');
+    if (!lama.length) throw new Error('Video lama tidak ada');
+    const kirim = dokTerkirim_(), info = [];
+    lama.forEach(function (id) {
+      const f = DriveApp.getFileById(id), m = String(f.getName()).match(DOK_RE);
+      if (!m) throw new Error('Bukan video dokumentasi');
+      if (u.role !== 'admin' && String(f.getDescription() || '').indexOf('(' + u.username + ')') < 0) throw new Error('Hanya pengunggah atau admin yang bisa mengganti video ' + f.getName());
+      info.push({ id: id, nama: f.getName() });
+    });
+    let dibuang = false, alasan = '';
+    try { dokMesin_('buang', u, { g: lama }); dibuang = true; } catch (e) { alasan = String(e.message || e); }
+    withLock_(function () {
+      appendRows_('dok_ganti', info.map(function (x) { return { file_id: x.id, nama: x.nama, waktu: now_(), oleh: u.nama, baru: baru, status: dibuang ? 'dibuang ke sampah' : 'hapus manual' }; }));
+      const antre = read_('dok_antre').filter(function (r) { return lama.indexOf(String(r.file_id)) < 0; });
+      writeAll_('dok_antre', antre);
+    });
+    try { dokAntre_(false); } catch (e) {}
+    const c = CacheService.getScriptCache();
+    c.removeAll(info.map(function (x) { return 'dok_' + x.nama.slice(0, 7); }).concat(['dok_' + today_().slice(0, 7)]));
+    const diFany = info.filter(function (x) { return kirim[x.id]; });
+    const pesan = [];
+    pesan.push(dibuang ? 'Video lama dibuang ke sampah Drive.' : 'Video lama disembunyikan; admin akan menghapusnya manual dari Drive toko.');
+    if (diFany.length) pesan.push('Video lama sudah terlanjur di folder Pak Fany, hapus manual di OneDrive: ' + diFany.map(function (x) { return x.nama; }).join(', '));
+    if (!dibuang || diFany.length) notif_('admin', 'info', 'video', 'Video diganti oleh ' + u.nama + (dibuang ? '' : ' · perlu dihapus manual'),
+      info.map(function (x) { return x.nama; }).join(', ') + (diFany.length ? ' · sudah di folder Pak Fany, hapus juga di OneDrive' : '') + (alasan && !dibuang ? ' · ' + alasan : ''), '#/dokumentasi');
+    log_(u.username, 'ganti video', info.map(function (x) { return x.nama; }).join(', ') + (dibuang ? '' : ' (manual)'));
+    return { dibuang: dibuang, diFany: diFany.length, pesan: pesan.join(' ') };
+  },
+
   dokFanyTandai: function (req) {
     const u = auth_(req);
     const ids = (req.ids || []).map(String).filter(function (x) { return /^[\w-]{10,}$/.test(x); }).slice(0, 50);
@@ -2791,6 +2826,20 @@ Object.assign(API, {
  * Alur Power Automate (akun Microsoft toko) membaca dok_antre, menyalin file dari Google Drive ke folder
  * OneDrive Pak Fany, lalu menambah baris di dok_terkirim. Basecamp merapikan antrean tiap 15 menit. */
 const DOK_ANTRE_MAKS = 15;
+/** Panggil mesin upload (Upload.gs di akun pemilik folder) dengan tiket bertanda tangan. */
+function dokMesin_(action, u, extra) {
+  const p = PropertiesService.getScriptProperties();
+  const url = p.getProperty('UPLOAD_URL'), key = p.getProperty('UPLOAD_SECRET');
+  if (!url || !key) throw new Error('Mesin upload belum disambungkan');
+  const payload = Object.assign({ id: Utilities.getUuid(), u: u.username, n: u.nama, j: 'OPENING', max: 0, exp: Date.now() + 600e3, t: today_(), h: '0000' }, extra || {});
+  const b = Utilities.base64EncodeWebSafe(JSON.stringify(payload)).replace(/=+$/, '');
+  const sig = Utilities.base64EncodeWebSafe(Utilities.computeHmacSha256Signature(b, key)).replace(/=+$/, '');
+  const r = UrlFetchApp.fetch(url, { method: 'post', contentType: 'text/plain', payload: JSON.stringify({ action: action, tiket: b + '.' + sig }), muteHttpExceptions: true, followRedirects: true });
+  let j = null;
+  try { j = JSON.parse(r.getContentText()); } catch (e) { throw new Error('Mesin upload tidak menjawab (' + r.getResponseCode() + ')'); }
+  if (!j.ok) throw new Error(j.error || 'Mesin upload menolak');
+  return j.data;
+}
 function dokTerkirim_() {
   const o = {};
   read_('dok_terkirim').forEach(function (r) { if (r.file_id) o[String(r.file_id)] = { waktu: String(r.waktu || ''), link: String(r.link || '') }; });
@@ -2874,12 +2923,13 @@ function dokPaBaca_() {
 
 function dokBaca_(bulan) {
   const root = DriveApp.getFolderById(DOK_FOLDER_ID);
-  const out = [];
+  const out = [], diganti = {};
+  try { read_('dok_ganti').forEach(function (r) { diganti[String(r.file_id)] = 1; }); } catch (e) {}
   const ambil = function (folder, depth) {
     const fi = folder.getFiles();
     while (fi.hasNext()) {
       const x = fi.next(), m = String(x.getName()).match(DOK_RE);
-      if (m) out.push({ id: x.getId(), nama: x.getName(), tanggal: m[1], jenis: m[2], oleh: m[3], jam: m[4].slice(0, 2) + ':' + m[4].slice(2), size: x.getSize(), dibuat: Utilities.formatDate(x.getDateCreated(), CFG.TZ, 'yyyy-MM-dd HH:mm') });
+      if (m && !diganti[x.getId()]) out.push({ id: x.getId(), nama: x.getName(), tanggal: m[1], jenis: m[2], oleh: m[3], jam: m[4].slice(0, 2) + ':' + m[4].slice(2), size: x.getSize(), dibuat: Utilities.formatDate(x.getDateCreated(), CFG.TZ, 'yyyy-MM-dd HH:mm') });
     }
     if (depth > 0) { const sub = folder.getFolders(); while (sub.hasNext()) ambil(sub.next(), depth - 1); }
   };

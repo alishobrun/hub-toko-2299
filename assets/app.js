@@ -6562,9 +6562,9 @@
     function drawUpload(d) {
       if (busy) return;
       if (!d.siap) { upBox.replaceChildren(el('h3', { text: 'Unggah video' }), el('p', { class: 'muted', text: 'Mesin upload belum disambungkan. Admin: buka halaman Admin → Mesin upload.' })); return; }
-      var input = el('input', { type: 'file', accept: 'video/*', id: 'vid-file' });
+      var input = el('input', { type: 'file', accept: 'video/*', id: 'vid-file', multiple: true });
       var drop = el('label', { class: 'drop', for: 'vid-file' }, el('span', { class: 'drop-ic' }, icon('video')),
-        el('span', { class: 'drop-txt' }, el('b', { text: 'Pilih, rekam, atau seret & lepas video' }), el('span', { text: 'Maksimal ' + d.maxMb + ' MB · disarankan 720p, 1–2 menit' })), input);
+        el('span', { class: 'drop-txt' }, el('b', { text: 'Pilih, rekam, atau seret & lepas video' }), el('span', { text: 'Otomatis dikompres ke 720p sebelum diunggah · rekaman terpotong? pilih semua bagiannya sekaligus, otomatis disambung' })), input);
       aktifkanDrop(drop, input);
       var area = el('div');
       var minD = addDays(d.today, -(d.mundur || 3650));
@@ -6585,34 +6585,119 @@
         el('div', { class: 'field dok-date-field' }, el('label', { for: 'vid-date', text: 'Tanggal dokumentasi' }), dateInp, dateNote),
         drop, area);
       input.addEventListener('change', function () {
-        var f = input.files[0]; input.value = '';
-        if (!f) return;
-        if (!/^video\//.test(f.type || 'video/')) { area.replaceChildren(errBox(new Error('File ini bukan video'))); return; }
-        if (f.size > d.maxMb * 1048576) { area.replaceChildren(errBox(new Error('Video ' + fmtMB(f.size) + ', maksimal ' + d.maxMb + ' MB. Rekam ulang dengan resolusi 720p atau potong videonya.'))); return; }
-        var ctl = { batal: false };
-        var bar = el('div', { class: 'progress' }, el('i'));
-        var txt = el('span', { class: 'muted', text: 'Menyiapkan…' });
-        var cancel = el('button', { class: 'btn btn-ghost btn-sm', text: 'Batalkan', onclick: function () { ctl.batal = true; cancel.disabled = true; } });
+        var files = Array.prototype.slice.call(input.files || []); input.value = '';
+        if (!files.length) return;
+        if (files.some(function (f) { return !/^video\//.test(f.type || 'video/'); })) { area.replaceChildren(errBox(new Error('Ada file yang bukan video'))); return; }
+        files.sort(function (a, b) { return (a.lastModified || 0) - (b.lastModified || 0); }); // urut waktu rekam
+        var tgUp = tanggal, jUp = jenis;
         busy = true;
-        area.replaceChildren(el('div', { class: 'file-row' }, el('span', { class: 'file-ic' }, icon('video')),
-          el('div', null, el('b', { text: (jenis === 'OPENING' ? 'Opening' : 'Closing') + ' · ' + dShort(tanggal) + ' · ' + f.name }), el('span', { text: fmtMB(f.size) }))),
-          bar, el('div', { class: 'up-row' }, txt, cancel),
-          el('p', { class: 'note', text: 'Biarkan halaman ini tetap terbuka sampai selesai.' }));
-        var tgUp = tanggal;
-        uploadVideo(f, jenis, tgUp, function (p, mode) {
-          bar.firstChild.style.width = Math.round(p * 100) + '%';
-          txt.textContent = 'Mengunggah ' + Math.round(p * 100) + '% · ' + fmtMB(f.size * p) + ' / ' + fmtMB(f.size) + (mode === 'server' ? ' · jalur server' : '');
-        }, ctl).then(function (r) {
-          busy = false;
-          area.replaceChildren(el('div', { class: 'done' }, el('span', { class: 'done-ic' }, icon('check')), el('h3', { text: 'Video tersimpan' }),
-            el('p', { class: 'muted', text: r.nama })));
-          toast('Video ' + jenis.toLowerCase() + ' tersimpan');
-          if (tgUp.slice(0, 7) !== bulan) bulan = tgUp.slice(0, 7);
-          setTimeout(load, 800);
-        }).catch(function (err) {
-          busy = false;
-          area.replaceChildren(errBox(err));
+        area.replaceChildren(el('p', { class: 'muted', text: 'Memeriksa video ' + (jUp === 'OPENING' ? 'opening' : 'closing') + ' ' + dShort(tgUp) + '…' }));
+        cekDobel(tgUp, jUp).then(function (pil) {
+          if (!pil) { busy = false; area.replaceChildren(); return; }
+          return prosesVideo(files, jUp, tgUp, pil, d, area);
+        }).catch(function (err) { busy = false; Kompres_layar(false); area.replaceChildren(errBox(err)); });
+      });
+      /** Sudah ada video jenis ini di tanggal itu? Tanya: ganti / tambah / batal. */
+      function cekDobel(tg, j) {
+        return api('dokList', { bulan: tg.slice(0, 7) }).then(function (r) {
+          var ada = (r.items || []).filter(function (x) { return x.tanggal === tg && x.jenis === j; });
+          if (!ada.length) return { mode: 'baru' };
+          var me = S.user ? String(S.user.nama).toLowerCase() : '';
+          var bolehGanti = isAdmin() || ada.every(function (x) { return String(x.oleh).toLowerCase() === me; });
+          return new Promise(function (ok) {
+            area.replaceChildren(el('div', { class: 'dok-dobel' },
+              el('b', { text: 'Sudah ada video ' + (j === 'OPENING' ? 'opening' : 'closing') + ' ' + (tg === d.today ? 'hari ini' : dShort(tg)) }),
+              el('ul', null, ada.map(function (x) { return el('li', { text: titleCase(x.oleh) + ' · jam ' + x.jam + ' · ' + fmtMB(x.size) + (x.fany && x.fany.ok ? ' · sudah di folder Pak Fany' : '') }); })),
+              el('div', { class: 'dok-dobel-btn' },
+                bolehGanti ? el('button', { type: 'button', class: 'btn btn-primary btn-sm', text: 'Ganti video lama', onclick: function () { ok({ mode: 'ganti', lama: ada }); } }) : null,
+                el('button', { type: 'button', class: 'btn btn-ghost btn-sm', text: 'Tambah sebagai video ke-' + (ada.length + 1), onclick: function () { ok({ mode: 'tambah' }); } }),
+                el('button', { type: 'button', class: 'btn btn-ghost btn-sm', text: 'Batal', onclick: function () { ok(null); } })),
+              el('small', { class: 'muted', text: bolehGanti ? 'Ganti: video baru diunggah dulu, setelah berhasil video lama dibuang.' : 'Video lama hanya bisa diganti oleh pengunggahnya atau admin.' })));
+          });
         });
+      }
+    }
+    function Kompres_layar(on) { try { if (window.Kompres) window.Kompres.layarNyala(on); } catch (e) {} }
+    function muatKompres() {
+      if (window.Kompres) return Promise.resolve(window.Kompres);
+      return new Promise(function (ok, no) {
+        var x = document.createElement('script'); x.src = 'assets/kompres.js?v=' + (APP_VER || '1');
+        x.onload = function () { ok(window.Kompres); }; x.onerror = function () { no(new Error('Modul kompres gagal dimuat')); };
+        document.head.appendChild(x);
+      });
+    }
+    function menitDetik(s) { return s == null ? '' : s >= 60 ? Math.floor(s / 60) + ' mnt ' + pad2(s % 60) + ' dtk' : s + ' dtk'; }
+    /** Kompres (dan gabung) di HP, lalu unggah. Bila kompres tidak bisa, file asli yang diunggah. */
+    function prosesVideo(files, jUp, tgUp, pil, d, area) {
+      var ctl = { batal: false };
+      var asli = files.reduce(function (a, f) { return a + f.size; }, 0);
+      var bar = el('div', { class: 'progress' }, el('i'));
+      var judul = el('b', { text: (jUp === 'OPENING' ? 'Opening' : 'Closing') + ' · ' + dShort(tgUp) + ' · ' + (files.length > 1 ? files.length + ' video disambung' : files[0].name) });
+      var sub = el('span', { text: fmtMB(asli) });
+      var txt = el('span', { class: 'muted', text: 'Menyiapkan…' });
+      var cancel = el('button', { class: 'btn btn-ghost btn-sm', text: 'Batalkan', onclick: function () { ctl.batal = true; cancel.disabled = true; } });
+      var note = el('p', { class: 'note', text: 'Taruh HP saja, layar dijaga tetap menyala. Jangan pindah aplikasi sampai selesai.' });
+      var info = el('div');
+      area.replaceChildren(el('div', { class: 'file-row' }, el('span', { class: 'file-ic' }, icon('video')), el('div', null, judul, sub)),
+        bar, el('div', { class: 'up-row' }, txt, cancel), info, note);
+      var setBar = function (p) { bar.firstChild.style.width = Math.round(p * 100) + '%'; };
+      var siapUnggah;
+      if (!asli) return Promise.reject(new Error('File kosong'));
+      siapUnggah = muatKompres().then(function (K) {
+        K.layarNyala(true);
+        if (!K.dukung()) throw Object.assign(new Error('Browser ini belum mendukung kompres video'), { kode: 'dukung' });
+        txt.textContent = 'Mengompres ke 720p…';
+        return K.kompres(files, { ctl: ctl, onProg: function (p, sisa) {
+          setBar(p);
+          txt.textContent = (files.length > 1 ? 'Menyambung & mengompres ' : 'Mengompres ') + Math.round(p * 100) + '%' + (sisa != null ? ' · sisa ±' + menitDetik(sisa) : '');
+        } }).then(function (r) {
+          if (!r.gabung && r.blob.size >= asli * 0.9) {
+            info.replaceChildren(el('small', { class: 'muted', text: 'Video sudah kecil, yang diunggah file asli.' }));
+            return [files[0]];
+          }
+          var nama = String(files[0].name).replace(/\.\w{2,5}$/, '') + '.mp4';
+          info.replaceChildren(el('small', { class: 'muted', text: 'Hasil kompres ' + fmtMB(r.blob.size) + ' dari ' + fmtMB(asli) + ' (hemat ' + Math.max(0, Math.round((1 - r.blob.size / asli) * 100)) + '%)' + (r.gabung ? ' · ' + files.length + ' video jadi satu' : '') }));
+          return [new File([r.blob], nama, { type: 'video/mp4', lastModified: files[0].lastModified })];
+        });
+      }).catch(function (e) {
+        if (ctl.batal || (e && e.kode === 'batal')) throw new Error('Dibatalkan');
+        info.replaceChildren(el('small', { class: 'muted', text: 'Kompres tidak bisa di HP ini (' + (e && e.message || e) + '), mengunggah file asli' + (files.length > 1 ? ' satu per satu' : '') + '.' }));
+        var besar = files.filter(function (f) { return f.size > d.maxMb * 1048576; });
+        if (besar.length) throw new Error('Video ' + fmtMB(besar[0].size) + ', maksimal ' + d.maxMb + ' MB dan HP ini tidak bisa mengompres. Rekam ulang dengan resolusi 720p atau potong videonya.');
+        return files;
+      });
+      var hasil = [];
+      return siapUnggah.then(function (list) {
+        setBar(0);
+        var i = 0;
+        function satu() {
+          if (i >= list.length) return Promise.resolve();
+          var f = list[i++];
+          var label = list.length > 1 ? 'Video ' + i + '/' + list.length + ' · ' : '';
+          return uploadVideo(f, jUp, tgUp, function (p, mode) {
+            setBar(p);
+            txt.textContent = label + 'Mengunggah ' + Math.round(p * 100) + '% · ' + fmtMB(f.size * p) + ' / ' + fmtMB(f.size) + (mode === 'server' ? ' · jalur server' : '');
+          }, ctl).then(function (r) { hasil.push(r); return satu(); });
+        }
+        return satu();
+      }).then(function () {
+        if (pil.mode !== 'ganti') return null;
+        txt.textContent = 'Mengganti video lama…';
+        return api('dokGanti', { lama: pil.lama.map(function (x) { return x.id; }), baru: hasil.map(function (r) { return r.id; }).join(',') })
+          .catch(function (e) { return { pesan: 'Video baru tersimpan, tapi video lama gagal diganti: ' + e.message }; });
+      }).then(function (g) {
+        busy = false; Kompres_layar(false);
+        area.replaceChildren(el('div', { class: 'done' }, el('span', { class: 'done-ic' }, icon('check')), el('h3', { text: 'Video tersimpan' }),
+          el('p', { class: 'muted', text: hasil.map(function (r) { return r.nama + (r.size ? ' · ' + fmtMB(r.size) : ''); }).join('\n') }),
+          info.textContent ? el('p', { class: 'muted', text: info.textContent }) : null,
+          g && g.pesan ? el('p', { class: 'note', text: g.pesan }) : null));
+        toast('Video ' + jUp.toLowerCase() + ' tersimpan');
+        if (tgUp.slice(0, 7) !== bulan) bulan = tgUp.slice(0, 7);
+        setTimeout(load, 800);
+      }, function (err) {
+        busy = false; Kompres_layar(false);
+        if (hasil.length) err = new Error(err.message + ' (' + hasil.length + ' video sudah tersimpan)');
+        throw err;
       });
     }
     function draw(d) {
@@ -6642,7 +6727,7 @@
       };
       var fanyBox = el('div', { class: 'note dok-fany', style: 'margin-bottom:10px' },
         el('b', { text: 'Folder Pak Fany: ' + fOk + ' / ' + d.items.length + ' video bulan ini sudah masuk' }),
-        el('div', { class: 'muted', style: 'font-size:12.5px;margin-top:2px', text: 'Unggah video yang sama ke folder Pak Fany (tanpa login), lalu tekan "Sudah". ✓ sudah · ⏳ belum.' }),
+        el('div', { class: 'muted', style: 'font-size:12.5px;margin-top:2px', text: 'Video otomatis disalin ke folder Pak Fany beberapa kali sehari (pagi, siang, sore, malam). ✓ sudah · ⏳ menunggu. Kalau tertahan lebih dari sehari, unggah manual lalu tekan "Sudah".' }),
         d.fanyLink ? el('a', { class: 'btn btn-orange btn-sm', style: 'margin-top:8px', href: d.fanyLink, target: '_blank', rel: 'noopener' }, icon('upload'), 'Buka folder Pak Fany') :
           el('p', { class: 'muted', style: 'margin:6px 0 0', text: 'Link folder Pak Fany belum diatur (admin: Pengaturan → Dokumentasi video).' }),
         belumF.length ? el('div', { class: 'dok-belum' }, belumF.map(function (x) {
@@ -6667,8 +6752,9 @@
         days.length ? el('div', { class: 'dok-list' }, days.map(function (t) {
           return el('div', { class: 'dok-day' }, el('div', { class: 'dok-date' }, el('b', { text: String(Number(t.slice(8))) }), el('span', { text: dDayName(t) })),
             el('div', { class: 'dok-vids' }, byDay[t].map(function (x) {
+              var kembar = byDay[t].filter(function (y) { return y.jenis === x.jenis; }).length;
               return el('button', { type: 'button', class: 'dok-vid ' + x.jenis.toLowerCase(), onclick: function () { playVideo(x); } },
-                icon('video'), el('span', null, el('b', { text: x.jenis === 'OPENING' ? 'Opening' : 'Closing' }), el('small', { text: titleCase(x.oleh) + ' · ' + x.jam + ' · ' + fmtMB(x.size) }),
+                icon('video'), el('span', null, el('b', { text: (x.jenis === 'OPENING' ? 'Opening' : 'Closing') + (kembar > 1 ? ' ' : '') }, kembar > 1 ? el('i', { class: 'dok-kembar', text: kembar + ' video' }) : null), el('small', { text: titleCase(x.oleh) + ' · ' + x.jam + ' · ' + fmtMB(x.size) }),
                   el('span', { class: 'dok-dua' }, el('i', { class: 'ok', text: '✓ Drive toko' }),
                     el('i', { class: x.fany && x.fany.ok ? 'ok' : x.fany && x.fany.antre ? 'antre' : 'belum', title: x.fany && x.fany.ok ? 'Tersalin ' + x.fany.waktu : '',
                       text: x.fany && x.fany.ok ? '✓ Pak Fany' : '⏳ Pak Fany' }))));
