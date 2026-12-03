@@ -2038,7 +2038,7 @@ table.t.hris{font-size:13px}
   .cari-cepat{display:inline-flex;flex:0 1 300px;white-space:nowrap;align-items:center;gap:8px;height:38px;min-width:220px;padding:0 8px 0 12px;border:1px solid var(--line-2);border-radius:12px;background:#fff;color:var(--muted);font:inherit;font-size:13.5px;cursor:pointer;margin-left:auto}
   .cari-cepat:hover{border-color:var(--navy-700,#1E3A8A);color:var(--navy-900)}
   .cari-cepat svg{width:17px;height:17px;flex:none}
-  .cari-cepat span{flex:1;text-align:left;overflow:hidden;text-overflow:ellipsis}
+  .cari-cepat>span:not(.ic){flex:1;text-align:left;overflow:hidden;text-overflow:ellipsis}.cari-cepat>.ic{flex:none;display:grid;place-items:center}
   .cari-cepat kbd{font:600 11px/1 inherit;padding:4px 6px;border-radius:6px;background:#EEF1F6;color:#5B6478;border:1px solid #DCE1EA}
   .page-title{margin-right:0!important}
   .topbar-in .page-title{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -2057,7 +2057,7 @@ table.t.hris{font-size:13px}
   .scroll-x > table.t:not(.t-light) tbody td:first-child,.t-wrap > table.t:not(.t-light) tbody td:first-child{position:sticky;left:0;z-index:1;background:var(--panel);box-shadow:6px 0 8px -7px rgba(10,26,79,.3)}
   .scroll-x > table.t:not(.t-light) thead tr:first-child th:first-child,.t-wrap > table.t:not(.t-light) thead tr:first-child th:first-child{position:sticky;left:0;z-index:3}
 }
-@media (min-width:960px) and (max-width:1199px){.cari-cepat{min-width:0}.cari-cepat span,.cari-cepat kbd{display:none}}
+@media (min-width:960px) and (max-width:1199px){.cari-cepat{min-width:0;flex:none}.cari-cepat>span:not(.ic),.cari-cepat kbd{display:none}}
 /* Beranda dashboard 2 kolom */
 .beranda-dash{display:grid;grid-template-columns:minmax(0,1.75fr) minmax(330px,1fr);gap:18px;align-items:start}
 .bd-kiri>.sec-lab:first-child{margin-top:0}
@@ -2089,7 +2089,6 @@ html[data-theme=dark] .cari-cepat kbd{background:#1C2846;color:#C9D2E6;border-co
   .hero p{font-size:14px;margin-top:4px}
   /* topbar lebih tenang */
   .cari-cepat{justify-content:flex-start}
-  .cari-cepat span{text-align:left}
   .btn-out{background:transparent;color:var(--navy-900);border:1px solid #D5DBE6;padding:8px 14px}
   .btn-out:hover{background:#fff;border-color:#C0392B;color:#C0392B}
   /* Beranda: tanpa judul kecil ganda di atas kartu yang sudah berjudul */
