@@ -2159,3 +2159,58 @@ html[data-theme=dark] .cari-cepat kbd{background:#1C2846;color:#C9D2E6;border-co
 html[data-theme=dark] .tnav,html[data-theme=dark] .mega,html[data-theme=dark] .fav-it{background:var(--panel);border-color:#2A3A60}
 html[data-theme=dark] .tnav-b,html[data-theme=dark] .mega-it,html[data-theme=dark] .fav-it{color:var(--fg)}
 html[data-theme=dark] .tnav-b:hover,html[data-theme=dark] .tnav-g:hover>.tnav-b{background:#1C2846;color:#fff}
+
+/* =================== Laptop: lebih berwarna & rapi =================== */
+.pd-tile,.pd-grp{display:none}
+@media (min-width:960px){
+  /* baris menu: biru tua dengan ikon berwarna per grup */
+  html.nav-atas .tnav{background:linear-gradient(90deg,#0A1A4F,#14307F 60%,#1B3C99);border-top:0;box-shadow:0 6px 16px -10px rgba(10,26,79,.6)}
+  html.nav-atas .tnav-b{color:rgba(255,255,255,.86)}
+  html.nav-atas .tnav-b .ic{color:color-mix(in srgb,var(--c,#F26B3A) 70%,#fff)}
+  html.nav-atas .tnav-home .ic{color:#FFB08A}
+  html.nav-atas .tnav-b:hover,html.nav-atas .tnav-g:hover>.tnav-b,html.nav-atas .tnav-g.buka>.tnav-b{background:rgba(255,255,255,.1);color:#fff}
+  html.nav-atas .tnav-home.on,html.nav-atas .tnav-g.cur>.tnav-b{color:#fff;background:rgba(255,255,255,.12);border-bottom-color:var(--orange)}
+  html.nav-atas .tnav-g.cur>.tnav-b .ic{color:#fff}
+  html.nav-atas .tnav-mode{color:rgba(255,255,255,.65)}
+  html.nav-atas .tnav-mode:hover{color:#fff;background:rgba(255,255,255,.1)}
+  html.nav-atas .tnav-b .nbadge.grp{background:var(--orange);color:#fff;box-shadow:none}
+  html.nav-atas .topbar{background:#fff!important;border-bottom:0}
+  html.nav-atas .topbar-in{border-bottom:3px solid var(--orange)}
+  html.nav-atas .topbar .page-title{display:none}
+  .mega{border-top-color:var(--c)!important}
+  .mega-col h4{color:color-mix(in srgb,var(--c) 75%,#0A1A4F)}
+
+  /* judul halaman berwarna sesuai grup */
+  .page-desc{display:flex!important;align-items:center;gap:14px;margin:0 0 18px!important;padding:14px 18px!important;background:linear-gradient(90deg,color-mix(in srgb,var(--c) 13%,#fff),#fff 70%)!important;border:1px solid color-mix(in srgb,var(--c) 22%,#E2E6EE)!important;border-left:5px solid var(--c)!important;border-radius:14px!important}
+  .pd-tile{display:grid;place-items:center;width:44px;height:44px;border-radius:12px;flex:none;background:var(--c);color:#fff;box-shadow:0 8px 18px -8px var(--c)}
+  .pd-tile .ic,.pd-tile svg{width:22px;height:22px}
+  .pd-tx{min-width:0}
+  .pd-grp{display:block;font-size:11px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:color-mix(in srgb,var(--c) 75%,#0A1A4F)}
+  .page-desc .pd-title{position:static!important;width:auto!important;height:auto!important;overflow:visible!important;clip:auto!important;margin:1px 0 2px;font-size:20px;font-weight:800;color:var(--navy-900);letter-spacing:-.01em}
+  .page-desc p{font-size:13.5px;color:#56617A;margin:0}
+
+  /* kartu Beranda: garis warna di atas sesuai fungsinya */
+  .chart-home{--aks:#4C8DFF}.kas-home{--aks:#22C55E}.admin-home{--aks:#E11D48}.tugas-card{--aks:#F26B3A}.duty-card{--aks:#FB923C}.dok-home{--aks:#A78BFA}.ap-home{--aks:#F59E0B}.ho-home{--aks:#0EA5E9}
+  html:not([data-theme=dark]) :is(.chart-home,.kas-home,.admin-home,.tugas-card,.duty-card,.dok-home,.ap-home,.ho-home){border-top:4px solid var(--aks)!important}
+  :is(.chart-home,.kas-home,.admin-home,.tugas-card,.duty-card,.dok-home,.ap-home,.ho-home) h3{display:flex;align-items:center;gap:8px}
+  :is(.chart-home,.kas-home,.admin-home,.duty-card,.dok-home,.ho-home) h3::before{content:'';width:9px;height:9px;border-radius:3px;background:var(--aks);flex:none}
+  /* kartu pencapaian: aksen sesuai status */
+  html:not([data-theme=dark]) .ach-card{border-top:4px solid #94A3B8!important}
+  html:not([data-theme=dark]) .ach-card:has(.ach-pct.c-bad){border-top-color:#DC2626!important;background:linear-gradient(180deg,#FFF5F5,#fff 45%)!important}
+  html:not([data-theme=dark]) .ach-card:has(.ach-pct.c-warn){border-top-color:#D97706!important;background:linear-gradient(180deg,#FFFAF0,#fff 45%)!important}
+  html:not([data-theme=dark]) .ach-card:has(.ach-pct.c-good){border-top-color:#16A34A!important;background:linear-gradient(180deg,#F0FDF4,#fff 45%)!important}
+
+  /* paling sering dipakai: 4 kolom rapi, ikon berwarna penuh */
+  .fav-row{grid-template-columns:repeat(4,minmax(0,1fr))!important;margin-bottom:4px}
+  .fav-it{border-left:4px solid var(--c)!important}
+  .fav-it .tile{background:var(--c)!important;color:#fff!important;box-shadow:0 6px 14px -6px var(--c)}
+  .beranda-dash{margin-top:4px}
+  .sec-lab{margin:20px 4px 10px!important;color:#4B5875;display:flex;align-items:center;gap:8px}
+  .sec-lab::before{content:'';width:4px;height:13px;border-radius:2px;background:var(--orange)}
+  /* pintasan bawah berwarna */
+  .quick a:nth-child(1){--q:#F59E0B}.quick a:nth-child(2){--q:#A78BFA}.quick a:nth-child(3){--q:#4C8DFF}.quick a:nth-child(4){--q:#22C55E}.quick a:nth-child(5){--q:#FB923C}
+  .quick a{border-top:4px solid var(--q,#F26B3A)!important}
+  .quick a>.ic,.quick a>svg{color:var(--q,#F26B3A)!important}
+  /* hero: sedikit motif */
+  .hero{background:radial-gradient(circle at 92% -20%,rgba(242,107,58,.35),transparent 42%),linear-gradient(120deg,#0A1A4F,#14307F 60%,#1B3C99)!important}
+}

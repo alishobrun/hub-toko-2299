@@ -983,7 +983,8 @@
     var kpis = el('div', { class: 'grid grid-3' }, el('div', { class: 'skel' }), el('div', { class: 'skel' }), el('div', { class: 'skel' }));
     var admin = isAdmin();
     var fav = window.matchMedia('(min-width: 960px)').matches ? seringDipakai(8) : [];
-    if (fav.length >= 3) v.append(el('div', { class: 'sec-lab', text: 'Paling sering dipakai' }), el('div', { class: 'fav-row' }, fav.map(function (a) {
+    fav = fav.slice(0, fav.length >= 8 ? 8 : fav.length >= 4 ? 4 : 0);
+    if (fav.length) v.append(el('div', { class: 'sec-lab', text: 'Paling sering dipakai' }), el('div', { class: 'fav-row' }, fav.map(function (a) {
       return el('a', { href: '#/' + a.x.id, class: 'fav-it', style: '--c:' + a.g.color }, el('span', { class: 'tile' }, icon(a.x.icon), badgeCount(a.x.id) ? badgeEl(badgeCount(a.x.id), 'tile-n') : null),
         el('span', null, el('b', { text: a.x.label }), el('small', { text: a.x.desc || a.g.label })));
     })));
@@ -999,7 +1000,7 @@
     if (admin) kiri.append(hoBeranda());
     var row = lebar ? null : el('div', { class: 'grid grid-2 section' });
     var duty = el('a', { class: 'card duty-card', href: '#/jadwal', title: 'Buka jadwal lengkap' }, el('h3', { text: 'Bertugas hari ini' }), el('p', { class: 'sub', text: dLong(todayJkt()) }), el('div', { class: 'skel' }));
-    var chartCard = el('div', { class: 'card' }, el('h3', { text: 'Sales harian bulan ini' }), el('p', { class: 'sub', text: 'Batang = sales, garis putus-putus = target harian' }), el('div', { class: 'skel' }));
+    var chartCard = el('div', { class: 'card chart-home' }, el('h3', { text: 'Sales harian bulan ini' }), el('p', { class: 'sub', text: 'Batang = sales, garis putus-putus = target harian' }), el('div', { class: 'skel' }));
     if (lebar) { chartCard.classList.add('section'); duty.classList.add('section'); kiri.append(chartCard); kanan.append(duty); }
     else { row.append(chartCard, duty); v.append(row); }
     var dokCard = el('a', { class: 'card dok-home section', href: '#/dokumentasi' }, el('div', { class: 'card-head' }, el('h3', { text: 'Dokumentasi hari ini' }), el('span', { class: 'duty-link' }, 'Unggah / lihat', icon('arrow'))), el('div', { class: 'skel', style: 'min-height:50px' }));
@@ -2334,8 +2335,11 @@
   /* =================== TAHAP 2: laporan, stok, jadwal =================== */
 
   function pageHead(v, title, desc) {
-    // judul halaman sudah tampil di bagian atas (menu › halaman), di sini cukup keterangannya
-    v.append(el('section', { class: 'page-desc' }, el('h2', { class: 'pd-title', text: title }), desc ? el('p', { text: desc }) : null));
+    // HP: judul sudah tampil di atas, cukup keterangannya. Laptop: judul + ikon berwarna sesuai grup menu.
+    var m = routeOf(current()) || routeOf('beranda');
+    v.append(el('section', { class: 'page-desc', style: '--c:' + m.g.color },
+      el('span', { class: 'pd-tile', 'aria-hidden': 'true' }, icon(m.r.icon || m.g.icon)),
+      el('div', { class: 'pd-tx' }, el('small', { class: 'pd-grp', text: m.g.label }), el('h2', { class: 'pd-title', text: title }), desc ? el('p', { text: desc }) : null)));
   }
   function bulanLabel(ym) { var p = String(ym).split('-'); return BULAN[Number(p[1]) - 1] + ' ' + p[0]; }
   function monthSel(list, val, onChange) {
