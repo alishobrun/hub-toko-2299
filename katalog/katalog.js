@@ -117,6 +117,7 @@
     if (mulai && mulai > t) return { teks: mulai === tambahHari(t, 1) ? 'Mulai besok' : 'Mulai ' + tglPendek(mulai), kelas: 'nanti' };
     if (selesai && selesai === t) return { teks: 'Berakhir hari ini', kelas: 'akhir' };
     if (selesai && selesai === tambahHari(t, 1)) return { teks: 'Berakhir besok', kelas: 'akhir' };
+    if (selesai && (selesai === tambahHari(t, 2) || selesai === tambahHari(t, 3))) return { teks: 'Berakhir ' + (selesai === tambahHari(t, 2) ? 2 : 3) + ' hari lagi', kelas: 'akhir' };
     return { teks: 'Berlaku s/d ' + tglPendek(selesai), kelas: '' };
   }
   /** Sisa waktu sampai akhir hari tanggal iso (WIB): [hari, jam, menit, detik]. */
@@ -178,12 +179,13 @@
   // versi small hanya tersedia untuk foto varian bernama hash (product/variant/media/web/<32 hex>.webp)
   function fotoKecil(u) { return /\/product\/variant\/media\/web\/[0-9a-f]{32}\.webp$/.test(u) ? u.replace('/media/web/', '/media/web/small/') : u; }
   /** Foto kecil gagal → pakai foto asli; foto asli juga gagal → panggil gagal() (mis. tampilkan kotak tanpa foto). */
-  function gagalKecil() { var a = this.getAttribute('data-asli'); if (a && this.src !== a) { this.removeAttribute('data-asli'); this.src = a; return; } if (this._gagal) this._gagal(); }
+  function gagalKecil() { var a = this.getAttribute('data-asli'); if (a && this.src !== a) { this.removeAttribute('data-asli'); this.src = a; return; } this.classList.add('gagal'); if (this._gagal) this._gagal(); }
   function imgKecil(u, alt, gagal) {
     var src = fotoKecil(u);
     var x = el('img', { src: src, 'data-asli': src !== u ? u : null, alt: alt || '', loading: 'lazy', decoding: 'async', referrerpolicy: 'no-referrer' });
     x._gagal = gagal || null;
     x.addEventListener('error', gagalKecil);
+    x.addEventListener('load', function () { x.classList.add('muat'); });
     return x;
   }
   function promoTokoAktif() { var t = hariIni(); return (D.promoToko || []).filter(function (p) { return !p.selesai || p.selesai >= t; }); }
@@ -245,6 +247,8 @@
     var yLama = scrollY, bukaLama = dlg.open;
     $('#update').textContent = D.diperbarui ? 'Stok per ' + tglUpdate(D.diperbarui) : '';
     gambarTerlaris();
+    gambarBaru();
+    gambarUbin();
     gambarInfoToko();
     gambarPanduanAwal();
     hitungDaftar();
@@ -953,7 +957,7 @@
       if (i !== fi && i >= 0 && i < n) tandai(i);
     }, { passive: true });
     // seret dengan mouse (komputer)
-    var x0 = null;
+    var x0 = null, baruSeret = 0;
     utama.addEventListener('pointerdown', function (e) {
       if (e.pointerType !== 'mouse' || n < 2 || e.button) return;
       x0 = e.clientX; utama.classList.add('menyeret');
@@ -962,6 +966,7 @@
     utama.addEventListener('pointerup', function (e) {
       if (x0 == null) return;
       var dx = e.clientX - x0; x0 = null; utama.classList.remove('menyeret');
+      if (Math.abs(dx) > 6) baruSeret = Date.now();
       if (dx < -40) ke(fi + 1); else if (dx > 40) ke(fi - 1);
     });
     // sentuh: geser lagi di foto terakhir → kembali ke foto pertama (dan sebaliknya)
@@ -984,10 +989,97 @@
       el('button', { class: 'mini-naik', type: 'button', 'aria-label': 'Foto kecil sebelumnya', onclick: function () { geserMini(-1); } }, svg('<path d="m6 15 6-6 6 6"/>')),
       mini,
       el('button', { class: 'mini-turun', type: 'button', 'aria-label': 'Foto kecil berikutnya', onclick: function () { geserMini(1); } }, svg('<path d="m6 9 6 6 6-6"/>'))) : null;
+    // ketuk foto → layar penuh, bisa dicubit/diperbesar
+    if (n) {
+      utama.classList.add('bisa-zoom');
+      utama.addEventListener('click', function (e) {
+        if (Date.now() - baruSeret < 300 || e.target.closest('.tanpa-foto')) return;
+        bukaZoom(fotos, fi, namaTampil(it.n), function (i) { ke(i, true); });
+      });
+    }
     var catatan = it.fm && n ? el('span', { class: 'galeri-catatan', text: 'Foto model serupa · warna & detail bisa sedikit berbeda' }) : null;
     var node = el('div', { class: 'galeri' + (n > 1 ? ' banyak' : '') }, samping, el('div', { class: 'galeri-panggung' }, utama, catatan, no, panah));
     return { node: node, ke: ke, maju: function () { ke(fi + 1); }, mundur: function () { ke(fi - 1); } };
   }
+  /* penampil foto layar penuh: cubit / roda / ketuk dua kali untuk memperbesar, geser untuk pindah foto */
+  var zoomKini = null;
+  function bukaZoom(fotos, awal, nama, balik) {
+    tutupZoom();
+    var n = fotos.length, i = awal, sk = 1, tx = 0, ty = 0, ptr = {}, mulai = null, ketukT = 0;
+    var gbr = el('img', { class: 'zoom-img', alt: nama, draggable: 'false', referrerpolicy: 'no-referrer' });
+    var no = el('span', { class: 'zoom-no' });
+    var panggung = el('div', { class: 'zoom-panggung' }, gbr);
+    var box = el('div', { class: 'zoom', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Foto ' + nama },
+      panggung,
+      el('div', { class: 'zoom-atas' }, no, el('span', { class: 'zoom-petunjuk', text: 'Cubit atau ketuk dua kali untuk memperbesar' }),
+        el('button', { class: 'zoom-tutup', type: 'button', 'aria-label': 'Tutup foto', onclick: tutupZoom }, svg('<path d="M6 6l12 12M18 6 6 18"/>'))),
+      n > 1 ? el('button', { class: 'zoom-panah kiri', type: 'button', 'aria-label': 'Foto sebelumnya', onclick: function () { pindah(-1); } }, svg('<path d="m15 5-7 7 7 7"/>')) : null,
+      n > 1 ? el('button', { class: 'zoom-panah kanan', type: 'button', 'aria-label': 'Foto berikutnya', onclick: function () { pindah(1); } }, svg('<path d="m9 5 7 7-7 7"/>')) : null);
+    function terap(halus) {
+      var r = panggung.getBoundingClientRect(), bx = Math.max(0, (r.width * sk - r.width) / 2), by = Math.max(0, (r.height * sk - r.height) / 2);
+      tx = Math.max(-bx, Math.min(bx, tx)); ty = Math.max(-by, Math.min(by, ty));
+      gbr.style.transition = halus ? 'transform .2s' : 'none';
+      gbr.style.transform = 'translate(' + tx + 'px,' + ty + 'px) scale(' + sk + ')';
+      box.classList.toggle('diperbesar', sk > 1.01);
+    }
+    function tampil() { sk = 1; tx = ty = 0; gbr.src = fotos[i]; no.textContent = n > 1 ? (i + 1) + ' / ' + n : ''; terap(); }
+    function pindah(d) { if (n < 2) return; i = (i + d + n) % n; tampil(); if (balik) balik(i); }
+    function skalaDi(s2, cx, cy) {
+      var r = panggung.getBoundingClientRect(), ox = cx - r.left - r.width / 2, oy = cy - r.top - r.height / 2;
+      s2 = Math.max(1, Math.min(5, s2));
+      tx = ox - (ox - tx) * s2 / sk; ty = oy - (oy - ty) * s2 / sk; sk = s2;
+      if (sk === 1) { tx = ty = 0; }
+    }
+    panggung.addEventListener('pointerdown', function (e) {
+      ptr[e.pointerId] = { x: e.clientX, y: e.clientY };
+      try { panggung.setPointerCapture(e.pointerId); } catch (x) { /* abaikan */ }
+      var ids = Object.keys(ptr);
+      if (ids.length === 2) { var a = ptr[ids[0]], b = ptr[ids[1]]; mulai = { jarak: Math.hypot(a.x - b.x, a.y - b.y), sk: sk, cx: (a.x + b.x) / 2, cy: (a.y + b.y) / 2 }; }
+      else mulai = { x: e.clientX, y: e.clientY, tx: tx, ty: ty, t: Date.now() };
+    });
+    panggung.addEventListener('pointermove', function (e) {
+      if (!ptr[e.pointerId] || !mulai) return;
+      ptr[e.pointerId] = { x: e.clientX, y: e.clientY };
+      var ids = Object.keys(ptr);
+      if (ids.length === 2 && mulai.jarak) {
+        var a = ptr[ids[0]], b = ptr[ids[1]], j = Math.hypot(a.x - b.x, a.y - b.y);
+        skalaDi(sk * j / Math.max(1, mulai.jarak), (a.x + b.x) / 2, (a.y + b.y) / 2);
+        mulai.jarak = j; terap();
+      } else if (ids.length === 1 && sk > 1.01 && mulai.x != null) {
+        tx = mulai.tx + e.clientX - mulai.x; ty = mulai.ty + e.clientY - mulai.y; terap();
+      }
+    });
+    function lepas(e) {
+      if (!ptr[e.pointerId]) return;
+      var ids = Object.keys(ptr), satu = ids.length === 1;
+      delete ptr[e.pointerId];
+      if (satu && mulai && mulai.x != null) {
+        var dx = e.clientX - mulai.x, dy = e.clientY - mulai.y, cepat = Date.now() - mulai.t < 300;
+        if (Math.abs(dx) < 8 && Math.abs(dy) < 8 && cepat) {
+          if (Date.now() - ketukT < 320) { skalaDi(sk > 1.01 ? 1 : 2.5, e.clientX, e.clientY); terap(true); ketukT = 0; }
+          else ketukT = Date.now();
+        } else if (sk <= 1.01 && Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy)) pindah(dx < 0 ? 1 : -1);
+        else if (sk <= 1.01 && dy > 90 && Math.abs(dy) > Math.abs(dx)) tutupZoom();
+      }
+      mulai = Object.keys(ptr).length === 1 ? (function () { var p = ptr[Object.keys(ptr)[0]]; return { x: p.x, y: p.y, tx: tx, ty: ty, t: 0 }; })() : null;
+    }
+    panggung.addEventListener('pointerup', lepas);
+    panggung.addEventListener('pointercancel', lepas);
+    panggung.addEventListener('wheel', function (e) { e.preventDefault(); skalaDi(sk * (e.deltaY < 0 ? 1.15 : 1 / 1.15), e.clientX, e.clientY); terap(); }, { passive: false });
+    (dlg.open ? dlg : document.body).appendChild(box);
+    zoomKini = { box: box, pindah: pindah };
+    tampil();
+    var tt = box.querySelector('.zoom-tutup'); if (tt) tt.focus({ preventScroll: true });
+  }
+  function tutupZoom() { if (zoomKini) { zoomKini.box.remove(); zoomKini = null; } }
+  dlg.addEventListener('cancel', function (e) { if (zoomKini) { e.preventDefault(); tutupZoom(); } });
+  dlg.addEventListener('close', tutupZoom);
+  document.addEventListener('keydown', function (e) {
+    if (!zoomKini) return;
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); tutupZoom(); }
+    else if (e.key === 'ArrowRight') { e.preventDefault(); e.stopImmediatePropagation(); zoomKini.pindah(1); }
+    else if (e.key === 'ArrowLeft') { e.preventDefault(); e.stopImmediatePropagation(); zoomKini.pindah(-1); }
+  }, true);
   document.addEventListener('keydown', function (e) {
     if (!galeriKini || !dlg.open || (dlg2 && dlg2.open) || /INPUT|TEXTAREA|SELECT/.test((document.activeElement || {}).tagName || '')) return;
     if (e.key === 'ArrowRight') { e.preventDefault(); galeriKini.maju(); }
@@ -1543,13 +1635,14 @@
     if (!box) return;
     var J = jamToko();
     // HP: dua kotak (jam toko & rating Google) + tombol petunjuk arah; laptop: satu baris
+    // HP: satu baris chip (status buka, rating Google, petunjuk arah)
     var hp = el('div', { class: 'it-hp' },
-      el('div', { class: 'it-kotak-baris' },
-        el('button', { class: 'it-kotak', type: 'button', onclick: bukaInfoToko, 'aria-label': J.teks + '. Buka info toko' },
-          el('b', { class: 'it-besar ' + (J.buka ? 'buka' : 'tutup'), text: J.judul }), el('small', { text: J.ket })),
-        el(I.ulasan ? 'a' : 'button', I.ulasan ? { class: 'it-kotak', href: I.ulasan, target: '_blank', rel: 'noopener' } : { class: 'it-kotak', type: 'button', onclick: bukaInfoToko },
-          el('b', { class: 'it-besar' }, (I.rating || '4,9') + ' ', el('span', { class: 'bintang', 'aria-hidden': 'true', text: '★' })), el('small', { text: 'Ulasan Google' }))),
-      I.maps ? el('a', { class: 'it-arah', href: I.maps, target: '_blank', rel: 'noopener' }, svg(IKON_LOKASI), 'Petunjuk arah') : null);
+      el('button', { class: 'it-chip', type: 'button', onclick: bukaInfoToko, 'aria-label': J.teks + '. Buka info toko' },
+        el('i', { class: 'it-titik ' + (J.buka ? 'buka' : 'tutup') }), el('b', { class: J.buka ? 'buka' : 'tutup', text: J.judul }), el('span', { text: J.ket.replace(/^Sampai /, 's/d ') })),
+      el(I.ulasan ? 'a' : 'button', I.ulasan ? { class: 'it-chip', href: I.ulasan, target: '_blank', rel: 'noopener', 'aria-label': 'Rating ' + (I.rating || '4,9') + ' di Google' } : { class: 'it-chip', type: 'button', onclick: bukaInfoToko },
+        el('span', { class: 'bintang', 'aria-hidden': 'true', text: '★' }), el('b', { text: I.rating || '4,9' }), el('span', { text: 'Google' })),
+      I.maps ? el('a', { class: 'it-chip it-chip-arah', href: I.maps, target: '_blank', rel: 'noopener' }, svg(IKON_LOKASI), el('b', { text: 'Arah' })) : null,
+      el('button', { class: 'it-chip it-chip-info', type: 'button', onclick: bukaInfoToko, 'aria-label': 'Info toko' }, el('span', { text: 'Info ›' })));
     isiUlang(box, hp,
       el('span', { class: 'status-buka' + (J.buka ? '' : ' tutup') }, el('i'), J.teks),
       I.maps ? el('a', { class: 'info-link', href: I.maps, target: '_blank', rel: 'noopener' }, svg(IKON_LOKASI), 'Petunjuk arah') : null,
@@ -1593,13 +1686,21 @@
     try { sudah = localStorage.getItem('katalog2299.paham') === '1'; } catch (e) { sudah = false; }
     box.hidden = sudah;
     if (sudah) return;
-    isiUlang(box,
+    var paham = function () { try { localStorage.setItem('katalog2299.paham', '1'); } catch (e) { /* abaikan */ } box.hidden = true; };
+    var langkah = el('ol', { class: 'langkah' },
+      el('li', null, el('b', { text: 'Pilih barang' }), el('span', { text: 'Cari atau buka kategori.' })),
+      el('li', null, el('b', { text: 'Pilih warna & ukuran' }), el('span', { text: 'Ukuran dicoret sedang kosong. Ketuk untuk minta dikabari.' })),
+      el('li', null, el('b', { text: 'Tanya stok' }), el('span', { text: 'Kirim ke WhatsApp toko, satu atau beberapa barang sekaligus.' })));
+    var strip = el('div', { class: 'pa-strip' },
+      el('button', { class: 'pa-buka', type: 'button', 'aria-expanded': 'false', onclick: function () {
+        var on = box.classList.toggle('terbuka'); this.setAttribute('aria-expanded', String(on));
+      } }, el('span', { class: 'pa-ikon', 'aria-hidden': 'true', text: '?' }), el('span', null, el('b', { text: 'Baru di sini?' }), ' Cara pakai katalog'), el('i', { class: 'pa-panah', 'aria-hidden': 'true' })),
+      el('button', { class: 'pa-tutup', type: 'button', 'aria-label': 'Tutup panduan', text: '×', onclick: paham }));
+    isiUlang(box, strip,
       el('div', { class: 'panduan-awal-kepala' }, el('b', { text: 'Cara pakai katalog' }),
-        el('button', { class: 'info-link', type: 'button', text: 'Mengerti', onclick: function () { try { localStorage.setItem('katalog2299.paham', '1'); } catch (e) { /* abaikan */ } box.hidden = true; } })),
-      el('ol', { class: 'langkah' },
-        el('li', null, el('b', { text: 'Pilih barang' }), el('span', { text: 'Cari atau buka kategori.' })),
-        el('li', null, el('b', { text: 'Pilih warna & ukuran' }), el('span', { text: 'Ukuran dicoret sedang kosong. Ketuk untuk minta dikabari.' })),
-        el('li', null, el('b', { text: 'Tanya stok' }), el('span', { text: 'Kirim ke WhatsApp toko, satu atau beberapa barang sekaligus.' }))));
+        el('button', { class: 'info-link', type: 'button', text: 'Mengerti', onclick: paham })),
+      langkah,
+      el('button', { class: 'pa-mengerti', type: 'button', text: 'Mengerti', onclick: paham }));
   }
 
   /* ---- saran pencarian: riwayat + pencarian populer ---- */
@@ -2065,6 +2166,45 @@
     box.hidden = xs.length < 4;
     isiUlang($('#terlarisRel'), xs.map(function (it) { return kartuDeret(it, { thumb: true }); }));
     pasangPanah($('#terlarisRel'));
+  }
+
+  /* rak "Baru di toko" */
+  function gambarBaru() {
+    var box = $('#baruKotak'); if (!box) return;
+    var xs = D.items.filter(function (it) { return it.b && fotoBersih(it).length; })
+      .sort(function (a, b) { return (TERLARIS[a.g] || 999) - (TERLARIS[b.g] || 999); }).slice(0, 16);
+    box.hidden = xs.length < 4;
+    isiUlang($('#baruRel'), xs.map(function (it) { return kartuDeret(it, { thumb: true, lencana: 'Baru' }); }));
+    pasangPanah($('#baruRel'));
+    var n = D.items.filter(function (it) { return it.b; }).length;
+    $('#baruKet').textContent = n + ' artikel';
+  }
+  $('#baruSemua').addEventListener('click', function () { if (D) terapkan({ baru: true }); });
+
+  /* laptop lebar: dua ubin di samping banner (promo & barang baru) */
+  function gambarUbin() {
+    var box = $('#bannerUbin'); if (!box) return;
+    var promo = D.items.filter(function (it) { return prItem(it) && fotoBersih(it).length; })
+      .sort(function (a, b) { return (prItem(b).d - prItem(a).d) || ((TERLARIS[a.g] || 999) - (TERLARIS[b.g] || 999)); });
+    var baru = D.items.filter(function (it) { return it.b && fotoBersih(it).length; })
+      .sort(function (a, b) { return (TERLARIS[a.g] || 999) - (TERLARIS[b.g] || 999); });
+    var maxD = promo.reduce(function (m, it) { return Math.max(m, prItem(it).d); }, 0);
+    function ubin(kls, tag, judul, sub, it, klik) {
+      return el('button', { class: 'ubin ' + kls, type: 'button', onclick: klik },
+        el('span', { class: 'ubin-teks' }, el('small', { text: tag }), el('b', { text: judul }), el('span', { class: 'ubin-sub', text: sub }), el('em', { text: 'Lihat ›' })),
+        it ? el('span', { class: 'ubin-foto' }, imgKecil(fotoBersih(it)[0], '')) : null);
+    }
+    var isi = [];
+    if (promo.length) isi.push(ubin('ubin-promo', 'Promo toko', 'Diskon s/d ' + maxD + '%', promo.length + ' artikel · ' + statusPromo('', D.promoSampai).teks.toLowerCase(), promo[0], function () { pilihPromo(true); }));
+    if (baru.length) isi.push(ubin('ubin-baru', 'Baru di toko', 'Koleksi terbaru', baru.length + ' artikel baru datang', baru[0], function () { terapkan({ baru: true }); }));
+    if (isi.length < 2 && TERLARIS && D.terlaris && D.terlaris.length) {
+      var G = {}; D.items.forEach(function (it) { G[it.g] = it; });
+      var t = D.terlaris.map(function (g) { return G[g]; }).filter(function (it) { return it && fotoBersih(it).length; })[0];
+      if (t) isi.push(ubin('ubin-laris', 'Terlaris', 'Favorit pelanggan', 'Paling banyak dibeli 30 hari terakhir', t, function () { $('#terlarisKotak').scrollIntoView({ behavior: 'smooth', block: 'center' }); }));
+    }
+    isiUlang(box, isi);
+    box.hidden = isi.length < 2;
+    $('#beranda').classList.toggle('ada-ubin', isi.length >= 2);
   }
 
   /* ---------- menu bawah & kontrol ---------- */
