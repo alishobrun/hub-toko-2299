@@ -273,8 +273,13 @@
     if (nPromo) slides.push(slideGaya({ warna: 's-oranye', tag: 'Promo toko', status: D.promoSampai ? BULAN_PENUH[Number(D.promoSampai.slice(5, 7)) - 1] : '',
       judul: 'Diskon s/d', angka: maxD, produk: D.items.filter(function (it) { return prItem(it) && fotoBersih(it).length; }).sort(function (a, b) { return ((POTONG[b.g] ? 1 : 0) - (POTONG[a.g] ? 1 : 0)) || (prItem(b).d - prItem(a).d) || ((TERLARIS[a.g] || 999) - (TERLARIS[b.g] || 999)); }).slice(0, 3), sub: nPromo + ' artikel promo tersedia di toko · berlaku s/d ' + tglPendek(D.promoSampai), cta: 'Belanja barang promo', onclick: function () { pilihPromo(true); } }));
     var warna = ['', 's-hijau', 's-ungu', ''];
+    // foto KV resmi promo (dari folder Materi Promo) tampil paling depan; satu foto per promo
+    var kvSudah = {}, slideKv = promoTokoAktif().filter(function (p) {
+      if (!p.kv || p.mulai > hariIni()) return false;
+      var k = p.kv.m || p.kv.d; if (kvSudah[k]) return false; kvSudah[k] = 1; return true;
+    }).sort(function (a, b) { return (a.selesai < b.selesai ? -1 : a.selesai > b.selesai ? 1 : 0); }).slice(0, 3).map(slideFotoPromo);
     var slidePromo = [];
-    promoTokoAktif().filter(function (p) { return p.mulai <= hariIni(); })
+    promoTokoAktif().filter(function (p) { return p.mulai <= hariIni() && !p.kv; })
       // promo Event (mis. Guru/Dosen/Pelajar, 11.11) didahulukan; tampil maksimal 2 slide promo umum
       .sort(function (a, b) { return ((/event/i.test(b.jenis) ? 1 : 0) - (/event/i.test(a.jenis) ? 1 : 0)) || (a.mulai < b.mulai ? 1 : a.mulai > b.mulai ? -1 : 0); }).slice(0, 2).forEach(function (p, i) {
       var st = statusPromo(p.mulai, p.selesai);
@@ -289,9 +294,9 @@
         el('picture', null, el('source', { media: '(min-width: 700px)', srcset: b.d }), el('img', { src: b.m, alt: '', loading: 'lazy', decoding: 'async', referrerpolicy: 'no-referrer' })),
         el('span', { class: 'slide-sumber', text: 'eigeradventure.com · harga & promo online bisa beda dengan toko' }));
     });
-    // maksimal 5 slide: promo toko → kampanye → promo umum (≤2) → kampanye
-    slides = slides.concat(kampanye.slice(0, 1), slidePromo, kampanye.slice(1, 2)).filter(Boolean).slice(0, 5);
-    $('#banner').classList.toggle('ada-foto', kampanye.length > 0);
+    // maksimal 6 slide: KV promo resmi (≤3) → promo toko → kampanye → promo umum (≤2) → kampanye
+    slides = slideKv.concat(slides, kampanye.slice(0, 1), slidePromo, kampanye.slice(1, 2)).filter(Boolean).slice(0, 6);
+    $('#banner').classList.toggle('ada-foto', kampanye.length > 0 || slideKv.length > 0);
     if (!slides.length) slides.push(el('div', { class: 'slide' }, el('small', { text: 'EIGER Store A. Yani Kartasura' }), el('b', { text: 'Siap jalan dari Kartasura' }),
       el('span', { text: 'Cek barang yang tersedia di toko, lalu tanya langsung lewat WhatsApp.' })));
     var rel = $('#bannerRel'), titik = $('#bannerTitik');
@@ -333,6 +338,17 @@
         if (POTONG[it.g]) return el('span', { class: 'sl-potong' }, el('img', { src: 'data/potong/' + it.g + '.webp', alt: '', decoding: 'async' }), p ? el('i', { text: '-' + p.d + '%' }) : null);
         return el('span', { class: 'sl-kartu' }, imgKecil(fotoBersih(it)[0], ''), p ? el('i', { text: '-' + p.d + '%' }) : null);
       })) : null);
+  }
+
+  /** Slide foto KV resmi promo: gambar utuh + status berlaku + ajakan lihat syarat. */
+  function slideFotoPromo(p) {
+    var st = statusPromo(p.mulai, p.selesai), aman = function (u) { return String(u || '').replace(/["()\\]/g, ''); };
+    return el('button', { class: 'slide s-foto s-kv', type: 'button', 'aria-label': p.judul + ' · ' + st.teks, style: '--latar-foto:url("' + aman(p.kv.m || p.kv.d) + '")', onclick: function () { bukaPromo(p); } },
+      el('picture', null, p.kv.d ? el('source', { media: '(min-width: 700px)', srcset: p.kv.d }) : null,
+        el('img', { src: p.kv.m || p.kv.d, alt: p.judul, decoding: 'async', referrerpolicy: 'no-referrer', onerror: function () { this.closest('.slide').classList.add('kv-gagal'); } })),
+      el('span', { class: 'kv-status' + (/akhir/.test(st.kelas) ? ' akhir' : '') }, el('i', { 'aria-hidden': 'true' }), st.teks),
+      el('span', { class: 'kv-cta' }, 'Lihat syarat', el('span', { 'aria-hidden': 'true', text: ' ›' })),
+      el('b', { class: 'kv-cadangan', text: p.judul }));
   }
 
   /** Ketuk banner kampanye → cari barang yang serupa di toko (bukan pindah ke toko online). */

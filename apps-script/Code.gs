@@ -11,7 +11,7 @@
 /** Versi kode. WAJIB dinaikkan setiap kali Code.gs diubah (format yyyy-MM-dd.n),
  *  lalu simpan ke GitHub (alishobrun/hub-toko-2299) SEBELUM dipasang. Halaman Kesehatan Data
  *  membandingkan angka ini dengan GitHub supaya kode yang dipasang di luar GitHub ketahuan. */
-const KODE_VERSI = '2026-12-03.2';
+const KODE_VERSI = '2026-12-03.3';
 
 const CFG = {
   STORE: '2299',
@@ -7159,6 +7159,77 @@ function promoWebMin_(v) {
   const t = String(v).trim();
   return !t || /tidak\s*ada|^-$/i.test(t) ? '' : 'Min. belanja ' + t.slice(0, 60);
 }
+/** Kata penting untuk mencocokkan nama folder materi dengan judul promo. */
+function promoWebKata_(t) {
+  const BUANG = { promo: 1, disc: 1, diskon: 1, up: 1, to: 1, the: 1, all: 1, item: 1, items: 1, min: 1, trans: 1, trx: 1, dan: 1, untuk: 1, spesial: 1, harga: 1, digital: 1, print: 1 };
+  return String(t || '').toLowerCase().replace(/(\d+)\s*%/g, '$1').split(/[^a-z0-9]+/).filter(function (w) { return w && !BUANG[w] && (w.length >= 3 || /\d/.test(w)); });
+}
+/** Foto KV resmi tiap promo dari folder Materi Promo (web Promo Eigerindo): salinan publik di Drive Basecamp.
+ *  Hasil: { idBarisKatalog: { m: url mobile (1024x512), d: url desktop (1192x460), n: nama folder } } */
+function promoWebKv_(D, rows) {
+  const bulan = today_().slice(0, 7), L = D.materi || [];
+  const mat = L.filter(function (x) { return x.key === bulan; })[0] || L.filter(function (x) { return x.key === bulan.slice(0, 4); })[0];
+  const fid = mat && (String(mat.url).match(/folders\/([\w-]{10,})/) || [])[1];
+  if (!fid) return {};
+  let root = DriveApp.getFolderById(fid);
+  if (String(mat.key).length === 4) { // folder setahun → cari folder bulan ("12 DES - RETAIL")
+    const nb = Number(bulan.slice(5)), it = root.getFolders();
+    let ketemu = null;
+    while (it.hasNext()) { const f = it.next(); if (new RegExp('^0?' + nb + '\\b').test(f.getName())) ketemu = f; }
+    if (!ketemu) return {};
+    root = ketemu;
+  }
+  const props = PropertiesService.getScriptProperties();
+  let cache = {}; try { cache = JSON.parse(props.getProperty('PROMOWEB_KVCACHE') || '{}'); } catch (e) {}
+  const tujuan = (function () { const s = folderSistem_(), it = s.getFoldersByName('Promo KV'); return it.hasNext() ? it.next() : s.createFolder('Promo KV'); })();
+  const publik = function (src) {
+    const c = cache[src.getId()], upd = String(src.getLastUpdated().getTime());
+    if (c && c.upd === upd) { try { if (!DriveApp.getFileById(c.id).isTrashed()) return c.id; } catch (e) {} }
+    const f = src.makeCopy(src.getName(), tujuan);
+    f.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+    cache[src.getId()] = { id: f.getId(), upd: upd };
+    return f.getId();
+  };
+  const url = function (id) { return 'https://drive.google.com/thumbnail?id=' + id + '&sz=w1280'; };
+  const hasil = {}, dipakai = {}, sudah = {};
+  const it = root.getFolders();
+  while (it.hasNext()) {
+    const k = it.next(), kata = promoWebKata_(k.getName());
+    if (!kata.length) continue;
+    // promo paling cocok (semua kata penting folder ada di judul)
+    let best = null, skor = 0;
+    rows.forEach(function (r) {
+      const jk = promoWebKata_(r.judul).join(' ');
+      const n = kata.filter(function (w) { return (' ' + jk + ' ').indexOf(' ' + w + ' ') >= 0; }).length / kata.length;
+      if (n > skor) { skor = n; best = r; }
+    });
+    if (!best || skor < 0.99) continue;
+    let dig = k; const sub = k.getFolders();
+    while (sub.hasNext()) { const f = sub.next(); if (/digital/i.test(f.getName())) dig = f; }
+    let m = null, d = null; const fi = dig.getFiles();
+    while (fi.hasNext()) {
+      const f = fi.next();
+      if (!/^image\//.test(f.getMimeType())) continue;
+      const n = f.getName();
+      if (/1024\s*x\s*512|app\s*push/i.test(n)) m = f;
+      else if (/1192\s*x\s*460|web\s*eac/i.test(n)) d = f;
+    }
+    if (!m && !d) continue;
+    const base = String(best.id).replace(/-\d+$/, '');
+    if (sudah[base]) continue;
+    sudah[base] = 1;
+    const mId = publik(m || d), dId = d ? publik(d) : mId;
+    dipakai[mId] = 1; dipakai[dId] = 1;
+    rows.forEach(function (r) { if (String(r.id).replace(/-\d+$/, '') === base) hasil[r.id] = { m: url(mId), d: url(dId), n: k.getName() }; });
+  }
+  // salinan yang sudah tidak dipakai dibuang ke sampah (folder milik Basecamp)
+  const lama = tujuan.getFiles();
+  while (lama.hasNext()) { const f = lama.next(); if (!dipakai[f.getId()]) f.setTrashed(true); }
+  Object.keys(cache).forEach(function (k) { if (!dipakai[cache[k].id]) delete cache[k]; });
+  props.setProperty('PROMOWEB_KVCACHE', JSON.stringify(cache));
+  return hasil;
+}
+
 /** Judul ramah pelanggan: buang istilah internal (SMDS, Nasional & On Branch). */
 function promoWebJudul_(t) {
   return String(t || '').replace(/^SMDS\b/i, 'Harga Spesial Produk Pilihan').replace(/\s*\((nasional|on branch)[^)]*\)/ig, '').replace(/\s{2,}/g, ' ').trim().slice(0, 120);
@@ -7198,6 +7269,9 @@ function promoWebSync_(paksa) {
         produk: /sheet|list\b|^artikel/i.test(String(p.produk || '')) ? 'Produk pilihan bertanda harga promo' : String(p.produk || '').slice(0, 200), ket: promoWebRingkas_(p), aktif: 'ya', diubah: now_(), oleh: 'otomatis', sumber: 'promoweb' });
     });
   });
+  // 1b) foto KV resmi (folder Materi Promo → bulan → kampanye → DIGITAL) untuk banner katalog
+  let kv = {};
+  try { kv = promoWebKv_(D, untukKatalog); } catch (e) { Logger.log('promo kv: ' + e); }
   // 2) list artikel → harga promo per SKU & New Arrival
   const art = promoWebGet_('art', login.token, { m: bulan, v: Date.now() });
   const lists = art.lists || [], sel = {}, naRaw = [], pakaiList = [];
@@ -7230,7 +7304,8 @@ function promoWebSync_(paksa) {
   // harga New Arrival dari master artikel
   const M = {}; read_('master').forEach(function (m) { M[String(m.varian)] = Number(m.harga) || 0; });
   const na = naRaw.map(function (r) { return r.concat([M[r[1]] || 0]); });
-  const hasil = { promoKatalog: untukKatalog.length, berlaku: Object.keys(pakai).length, total: promos.length, sel: Object.keys(sel).length, na: na.length, list: pakaiList, dilewati: dilewati, tipe: tipe };
+  props.setProperty('PROMOWEB_KV', JSON.stringify(kv));
+  const hasil = { kv: Object.keys(kv).length, promoKatalog: untukKatalog.length, berlaku: Object.keys(pakai).length, total: promos.length, sel: Object.keys(sel).length, na: na.length, list: pakaiList, dilewati: dilewati, tipe: tipe };
   withLock_(function () {
     if (na.length || Object.keys(sel).length) {
       const P = { bulan: bulan, file: 'Web Promo Eigerindo (otomatis)', waktu: now_(), oleh: 'Sinkron otomatis', na: na, sel: sel, sumber: 'promoweb' };
@@ -7261,7 +7336,9 @@ function promoTokoOut_(r) {
 /** Promo yang ditampilkan ke pelanggan: aktif dan belum berakhir (yang akan datang ikut, status dihitung di halaman). */
 function promoTokoAktif_() {
   const t = today_();
-  return read_('katalog_promo').map(promoTokoOut_).filter(function (p) { return p.judul && p.aktif !== 'tidak' && (!p.selesai || p.selesai >= t); })
+  let kv = {}; try { kv = JSON.parse(PropertiesService.getScriptProperties().getProperty('PROMOWEB_KV') || '{}'); } catch (e) {}
+  return read_('katalog_promo').map(promoTokoOut_).map(function (p) { if (kv[p.id]) p.kv = { m: kv[p.id].m, d: kv[p.id].d }; return p; })
+    .filter(function (p) { return p.judul && p.aktif !== 'tidak' && (!p.selesai || p.selesai >= t); })
     .sort(function (a, b) { return (a.mulai > t ? 1 : 0) - (b.mulai > t ? 1 : 0) || (a.selesai < b.selesai ? -1 : 1); });
 }
 

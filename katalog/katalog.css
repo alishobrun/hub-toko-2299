@@ -1180,3 +1180,24 @@ button.tanya { cursor: pointer; }
   .it-arah:active { background: #13286E; }
   .it-arah svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 2; }
 }
+
+/* ---------- banner foto KV promo resmi ---------- */
+.slide.s-kv img { transform-origin: 60% 50%; }
+.slide.s-kv .kv-status { position: absolute; z-index: 2; top: 10px; left: 10px; display: inline-flex; align-items: center; gap: 6px; max-width: calc(100% - 20px);
+  font-size: 11.5px; font-weight: 700; color: #fff; background: rgba(10, 26, 79, .78); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+  padding: 5px 10px 5px 8px; border-radius: 99px; box-shadow: 0 4px 12px rgba(0, 0, 0, .25); opacity: 1; white-space: nowrap; }
+.slide.s-kv .kv-status i { width: 7px; height: 7px; border-radius: 99px; background: #3DDC97; box-shadow: 0 0 0 0 rgba(61, 220, 151, .7); animation: kvDenyut 1.8s infinite; }
+.slide.s-kv .kv-status.akhir { background: rgba(192, 57, 43, .92); }
+.slide.s-kv .kv-status.akhir i { background: #FFD27A; box-shadow: 0 0 0 0 rgba(255, 210, 122, .7); }
+.slide.s-kv .kv-cta { position: absolute; z-index: 2; right: 10px; bottom: 26px; font-size: 12px; font-weight: 700; color: var(--navy, #0A1A4F); background: #fff;
+  padding: 6px 12px; border-radius: 99px; box-shadow: 0 6px 16px rgba(0, 0, 0, .28); opacity: 1; max-width: none; transition: transform .2s; }
+.slide.s-kv:hover .kv-cta, .slide.s-kv:focus-visible .kv-cta { transform: translateX(-3px); }
+.slide.s-kv .kv-cadangan { display: none; }
+.slide.s-kv.kv-gagal { background: linear-gradient(120deg, #0A1A4F, #1F3FA0); padding: 24px 20px; justify-content: center; }
+.slide.s-kv.kv-gagal::before, .slide.s-kv.kv-gagal picture { display: none; }
+.slide.s-kv.kv-gagal .kv-cadangan { display: block; position: relative; z-index: 1; color: #fff; }
+@keyframes kvDenyut { 0% { box-shadow: 0 0 0 0 rgba(61, 220, 151, .65); } 70% { box-shadow: 0 0 0 8px rgba(61, 220, 151, 0); } 100% { box-shadow: 0 0 0 0 rgba(61, 220, 151, 0); } }
+@media (max-width: 699px) {
+  .slide.s-kv .kv-status { top: 8px; left: 8px; font-size: 11px; }
+  .slide.s-kv .kv-cta { right: 8px; bottom: 24px; font-size: 11.5px; padding: 5px 10px; }
+}
