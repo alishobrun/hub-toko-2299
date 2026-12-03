@@ -301,7 +301,7 @@
       { icon: 'inbox', id: 'persetujuan', label: 'Persetujuan', desc: 'Pendaftaran, request & tukar shift', admin: true },
       { icon: 'cal', id: 'jadwaldraf', label: 'Susun Jadwal', desc: 'Draf otomatis & terbitkan', admin: true },
       { icon: 'users', id: 'admin', label: 'Akun Tim', desc: 'Akun, nama di jadwal & reset password', admin: true },
-      { icon: 'award', id: 'targetadm', label: 'Target', desc: 'Target RA, UPT & basket', admin: true },
+      { icon: 'award', id: 'targetadm', label: 'Target', desc: 'Target bulanan, target RA, UPT & basket', admin: true },
       { icon: 'shield', id: 'pengaturan', label: 'Pengaturan', desc: 'Kas, video dokumentasi & mesin upload', admin: true },
       { icon: 'gauge', id: 'kesehatan', label: 'Kesehatan Data', desc: 'Data, otomatisasi, cadangan & versi kode', admin: true },
       { icon: 'list', id: 'aktivitas', label: 'Aktivitas', desc: 'Catatan siapa melakukan apa', admin: true }] }
@@ -1104,8 +1104,9 @@
       var p = dParts(d.tanggal);
       $('#mon-sub').textContent = 'Laporan ' + dLong(d.tanggal) + ' · ' + (S.mode === 'netto' ? 'Netto' : 'Bruto') + ' · data sampai ' + dShort(d.dataSampai);
       var warn = [];
-      if (d.target == null) warn.push('Target bulan ini belum tersedia di sheet Target Jateng 01, jadi achievement belum bisa dihitung.');
+      if (d.target == null) warn.push('Target bulan ini belum tersedia di sheet Target Jateng 01, jadi achievement belum bisa dihitung.' + (isAdmin() ? ' Admin bisa mengisinya manual di Admin → Target.' : ''));
       else if (!sm.bobot) warn.push('Bobot untuk tanggal ini belum ada di sheet Target Jateng 01.');
+      if (d.target != null && /^manual/.test(d.targetSumber || '')) warn.push('Target bulan ini diisi manual oleh admin' + (d.targetSumber === 'manual (sementara)' ? ' (sementara, otomatis diganti begitu target Jateng 01 terbit).' : '.'));
       if (d.tanggal > d.dataSampai) warn.push('Data DSR baru tersedia sampai ' + dShort(d.dataSampai) + '. Unggah DSR terbaru supaya angkanya lengkap.');
 
       body.replaceChildren(
@@ -3213,13 +3214,13 @@
   function viewPengaturan(v) { adminPage(v, 'atur'); }
   function adminPage(v, part) {
     var HEAD = { akun: ['Akun Tim', 'Setujui pendaftaran, nonaktifkan akun, reset password, dan cocokkan nama di jadwal.'],
-      target: ['Target', 'Target per RA, target UPT & basket size untuk Briefing Pagi.'],
+      target: ['Target', 'Target bulanan toko, target per RA, target UPT & basket size untuk Briefing Pagi.'],
       atur: ['Pengaturan', 'Angka standar kas, batas video dokumentasi, dan mesin upload.'] }[part];
     pageHead(v, HEAD[0], HEAD[1]);
     var box = el('div', null, el('div', { class: 'skel' }));
     var setCard = el('div', { class: 'card section' }, el('h3', { text: part === 'target' ? 'Target briefing' : 'Pengaturan kas' }), el('div', { class: 'skel', style: 'margin-top:12px;min-height:60px' }));
     if (part === 'akun') v.append(box);
-    if (part === 'target') v.append(raTargetAdmin(), setCard);
+    if (part === 'target') v.append(targetTokoAdmin(), raTargetAdmin(), setCard);
     if (part === 'atur') v.append(setCard);
     if (part !== 'akun') api('settings').then(function (s) {
       var vals = { modal_till: Number(s.modal_till) || 0, modal_total: Number(s.modal_total) || 0 };
@@ -5295,6 +5296,62 @@
         d.kas.list.length ? el('div', { class: 'card section' }, el('h3', { text: 'Selisih kas minggu ini' }), el('ul', { class: 'calc' }, d.kas.list.map(function (k) { return el('li', null, el('span', { text: dShort(k[0]) + ' · ' + k[1] + ' · ' + k[2] + (k[4] ? ' · ' + k[4] : '') }), el('b', { class: 'num ' + (k[3] < 0 ? 'c-bad' : 'c-good'), text: (k[3] > 0 ? '+' : '') + nf.format(k[3]) })); }))) : null);
     }
     load();
+  }
+
+  /* ---------- Target bulanan toko (manual bila Jateng 01 belum ada) ---------- */
+  function targetTokoAdmin() {
+    var JUDUL = 'Target bulanan toko';
+    var box = el('div', { class: 'card section' }, el('h3', { text: JUDUL }), el('div', { class: 'skel', style: 'margin-top:10px;min-height:60px' }));
+    var bulan = todayJkt().slice(0, 7);
+    function blnTxt(b) { return BULAN[Number(b.slice(5, 7)) - 1] + ' ' + b.slice(0, 4); }
+    function sumberTxt(x) { return x === 'manual' ? 'Manual (tetap)' : x === 'manual (sementara)' ? 'Manual sementara' : x || '—'; }
+    function load() {
+      box.style.opacity = .6;
+      api('targetToko', { bulan: bulan }).then(function (d) {
+        box.style.opacity = 1;
+        var nilai = d.target || 0, mode = d.sumber === 'manual' ? 'tetap' : 'sementara';
+        var adaJateng = d.sumber === 'Target Jateng 01';
+        var status;
+        if (adaJateng) status = el('div', { class: 'insight good' }, el('span', { text: 'Dari sheet Target Jateng 01' }), el('b', { text: 'Rp ' + fRp(d.target) }), el('small', { text: 'Sudah tersedia, tidak perlu diisi manual.' }));
+        else if (d.target) status = el('div', { class: 'insight' }, el('span', { text: sumberTxt(d.sumber) }), el('b', { text: 'Rp ' + fRp(d.target) }),
+          el('small', { text: (d.sumber === 'manual (sementara)' ? 'Akan diganti otomatis begitu target ' + blnTxt(bulan) + ' terbit di Jateng 01.' : 'Tidak ditimpa Jateng 01.') + (d.diperbarui ? ' Diubah ' + d.diperbarui + '.' : '') }));
+        else status = el('div', { class: 'insight warn' }, el('span', { text: 'Belum ada target' }), el('b', { text: blnTxt(bulan) }),
+          el('small', { text: 'Sheet Target Jateng 01 ' + (d.jatengBulan ? 'masih berisi ' + blnTxt(d.jatengBulan) : 'belum bisa dibaca') + '. Isi manual di bawah supaya achievement bisa dihitung.' }));
+        var inp = rpInput('tg-toko', nilai, function (n) { nilai = n; });
+        var pilih = el('div', { role: 'radiogroup', 'aria-label': 'Jenis target manual', style: 'margin:10px 0' }, [['sementara', 'Sementara — ganti otomatis bila Jateng 01 terbit'], ['tetap', 'Tetap — jangan ditimpa Jateng 01']].map(function (o) {
+          var lb = el('label', { class: 'chk', style: 'display:flex;gap:8px;align-items:flex-start;margin:6px 0' },
+            el('input', { type: 'radio', name: 'tg-mode', value: o[0], checked: mode === o[0], onchange: function () { mode = o[0]; } }), el('span', { text: o[1] }));
+          return lb;
+        }));
+        var save = el('button', { class: 'btn btn-primary', type: 'button', text: 'Simpan target', onclick: function () {
+          if (!nilai) { toast('Isi angka target dulu', true); return; }
+          if (adaJateng && !confirm('Target Jateng 01 untuk ' + blnTxt(bulan) + ' sudah ada (Rp ' + fRp(d.target) + '). Ganti dengan angka manual?')) return;
+          save.disabled = true;
+          api('targetTokoSet', { bulan: bulan, target: nilai, mode: mode }).then(function (r) {
+            S.mon = null; toast('Target ' + blnTxt(bulan) + ' disimpan' + (r.bobotDibuat ? ' · bobot harian sementara dibuat' : '')); load();
+          }).catch(function (err) { save.disabled = false; toast(err.message, true); });
+        } });
+        var hapus = d.target && !adaJateng ? el('button', { class: 'btn btn-ghost', type: 'button', text: 'Hapus, ikut Jateng 01', onclick: function () {
+          if (!confirm('Hapus target manual ' + blnTxt(bulan) + '? Achievement memakai target Jateng 01 bila sudah ada.')) return;
+          hapus.disabled = true;
+          api('targetTokoSet', { bulan: bulan, target: 0 }).then(function () { S.mon = null; toast('Target manual dihapus'); load(); }).catch(function (err) { hapus.disabled = false; toast(err.message, true); });
+        } }) : null;
+        var bsel = el('input', { type: 'month', value: bulan, class: 'sel', style: 'max-width:180px', onchange: function (e) { if (e.target.value) { bulan = e.target.value; load(); } } });
+        var bobotTxt = d.bobotHari >= d.hariBulan ? 'Bobot harian ' + blnTxt(bulan) + ' sudah ada (' + d.bobotHari + ' hari).'
+          : 'Bobot harian ' + blnTxt(bulan) + ' belum ada. Saat disimpan, dibuat bobot sementara dari pola hari (Senin–Minggu) bulan-bulan sebelumnya; diganti otomatis dengan bobot resmi saat Jateng 01 terbit.';
+        box.replaceChildren(el('div', { class: 'card-head' }, el('h3', { text: JUDUL }), bsel),
+          el('p', { class: 'sub', text: 'Dipakai Monitoring, target harian, target per RA dan target OmniChannel. Biasanya diambil otomatis dari sheet Target Jateng 01; isi manual hanya bila bulan ini belum ada di sana.' }),
+          status,
+          el('label', { for: 'tg-toko', class: 'lbl', style: 'display:block;margin-top:12px;font-weight:600', text: 'Target ' + blnTxt(bulan) }), inp,
+          pilih,
+          el('p', { class: 'note', text: bobotTxt }),
+          el('div', { class: 'inline', style: 'gap:8px;flex-wrap:wrap' }, save, hapus),
+          d.riwayat.length ? el('details', { style: 'margin-top:12px' }, el('summary', { text: 'Riwayat target' }),
+            el('ul', { class: 'calc' }, d.riwayat.map(function (r) { return el('li', null, el('span', { text: blnTxt(r.bulan) + ' · ' + sumberTxt(r.sumber) }), el('b', { class: 'num', text: fRpShort(r.target) })); }))) : null);
+      }).catch(function (err) { box.style.opacity = 1; box.replaceChildren(el('h3', { text: JUDUL }), errBox(err)); });
+    }
+    load();
+    return box;
   }
 
   /* ---------- Target per RA ---------- */

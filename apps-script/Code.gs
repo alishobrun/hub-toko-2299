@@ -11,7 +11,7 @@
 /** Versi kode. WAJIB dinaikkan setiap kali Code.gs diubah (format yyyy-MM-dd.n),
  *  lalu simpan ke GitHub (alishobrun/hub-toko-2299) SEBELUM dipasang. Halaman Kesehatan Data
  *  membandingkan angka ini dengan GitHub supaya kode yang dipasang di luar GitHub ketahuan. */
-const KODE_VERSI = '2026-12-03.3';
+const KODE_VERSI = '2026-12-03.4';
 
 const CFG = {
   STORE: '2299',
@@ -796,6 +796,37 @@ function mergeDsr_(existing, rows, id) {
 }
 
 /* ===================== Target & bobot dari sheet Jateng 01 ===================== */
+
+function hariDalamBulan_(bulan) { return new Date(Number(bulan.slice(0, 4)), Number(bulan.slice(5, 7)), 0).getDate(); }
+/** Bobot harian cadangan untuk bulan yang belum ada di tab Target Jateng 01: pola rata-rata per hari (Senin..Minggu)
+ *  dari bulan-bulan yang sudah ada; kalau belum ada riwayat, dibagi rata. Akan tertimpa otomatis begitu Jateng 01 terbit. */
+function bobotCadangan_(bulan) {
+  const semua = read_('bobot');
+  if (semua.some(function (x) { return String(x.tanggal).slice(0, 7) === bulan; })) return 0;
+  const jum = [0, 0, 0, 0, 0, 0, 0], cnt = [0, 0, 0, 0, 0, 0, 0], perBulan = {};
+  semua.forEach(function (x) { const m = String(x.tanggal).slice(0, 7); (perBulan[m] = perBulan[m] || []).push(x); });
+  Object.keys(perBulan).forEach(function (m) {
+    const rows = perBulan[m], nh = hariDalamBulan_(m);
+    if (rows.length < nh - 1) return;
+    rows.forEach(function (x) {
+      const d = String(x.tanggal), w = new Date(Number(d.slice(0, 4)), Number(d.slice(5, 7)) - 1, Number(d.slice(8, 10))).getDay();
+      const h = Number(x.harian); if (!(h > 0)) return;
+      jum[w] += h * nh; cnt[w]++;
+    });
+  });
+  const nh = hariDalamBulan_(bulan), y = Number(bulan.slice(0, 4)), mo = Number(bulan.slice(5, 7)) - 1;
+  const w = [];
+  for (let i = 1; i <= nh; i++) { const g = new Date(y, mo, i).getDay(); w.push(cnt[g] ? jum[g] / cnt[g] : 1); }
+  const tot = w.reduce(function (a, b) { return a + b; }, 0);
+  let kum = 0;
+  const baru = w.map(function (x, i) { const h = x / tot; kum += h; return { tanggal: bulan + '-' + ('0' + (i + 1)).slice(-2), harian: Math.round(h * 1e6) / 1e6, kumulatif: Math.round(Math.min(1, kum) * 1e6) / 1e6 }; });
+  withLock_(function () {
+    const b = read_('bobot').filter(function (x) { return String(x.tanggal).slice(0, 7) !== bulan; }).concat(baru)
+      .sort(function (a, c) { return String(a.tanggal) < String(c.tanggal) ? -1 : 1; });
+    writeAll_('bobot', b);
+  });
+  return baru.length;
+}
 
 function syncTargetIfNeeded_(bulan) {
   const cache = CacheService.getScriptCache();
@@ -3003,6 +3034,41 @@ Object.assign(API, {
         var30: V, var90: V90
       };
     });
+  },
+
+  /* ---------- target bulanan toko (manual bila Jateng 01 belum ada) ---------- */
+  targetToko: function (req) {
+    auth_(req, true);
+    const bulan = /^\d{4}-\d{2}$/.test(String(req.bulan || '')) ? String(req.bulan) : today_().slice(0, 7);
+    let jateng = null;
+    try { jateng = syncTarget_(); } catch (e) { jateng = { error: String(e.message || e) }; }
+    const t = read_('targets').filter(function (x) { return String(x.bulan) === bulan; })[0];
+    const nBobot = read_('bobot').filter(function (x) { return String(x.tanggal).slice(0, 7) === bulan; }).length;
+    const riwayat = read_('targets').slice().sort(function (a, c) { return String(a.bulan) < String(c.bulan) ? 1 : -1; }).slice(0, 8)
+      .map(function (x) { return { bulan: String(x.bulan), target: Number(x.target) || 0, sumber: String(x.sumber || '') }; });
+    return { bulan: bulan, target: t ? Number(t.target) : null, sumber: t ? String(t.sumber || '') : null, diperbarui: t ? String(t.diperbarui || '') : null,
+      jatengBulan: jateng && jateng.bulan || null, jatengTarget: jateng && jateng.bulan === bulan ? jateng.target : null, jatengError: jateng && jateng.error || null,
+      bobotHari: nBobot, hariBulan: hariDalamBulan_(bulan), riwayat: riwayat };
+  },
+  targetTokoSet: function (req) {
+    const a = auth_(req, true);
+    const bulan = String(req.bulan || '');
+    if (!/^\d{4}-\d{2}$/.test(bulan)) throw new Error('Bulan tidak valid');
+    const n = Math.round(Number(req.target) || 0);
+    if (n < 0 || n > 1e11) throw new Error('Target tidak valid');
+    const sumber = req.mode === 'tetap' ? 'manual' : 'manual (sementara)';
+    withLock_(function () {
+      const ts = read_('targets').filter(function (x) { return String(x.bulan) !== bulan; });
+      if (n > 0) ts.push({ bulan: bulan, target: n, sumber: sumber, diperbarui: now_() });
+      ts.sort(function (x, c) { return String(x.bulan) < String(c.bulan) ? -1 : 1; });
+      writeAll_('targets', ts);
+    });
+    let bobotDibuat = 0;
+    if (n > 0) bobotDibuat = bobotCadangan_(bulan);
+    else { CacheService.getScriptCache().remove('sync_' + bulan); try { syncTarget_(); } catch (e) { /* Jateng 01 belum bisa dibaca */ } }
+    bumpVersion_();
+    log_(a.username, 'target toko', bulan + ' → ' + (n > 0 ? n + ' (' + sumber + ')' : 'ikut Jateng 01'));
+    return Object.assign(API.targetToko(req), { bobotDibuat: bobotDibuat });
   },
 
   /* ---------- target per RA ---------- */
