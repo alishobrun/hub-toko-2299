@@ -11,7 +11,7 @@
 /** Versi kode. WAJIB dinaikkan setiap kali Code.gs diubah (format yyyy-MM-dd.n),
  *  lalu simpan ke GitHub (alishobrun/hub-toko-2299) SEBELUM dipasang. Halaman Kesehatan Data
  *  membandingkan angka ini dengan GitHub supaya kode yang dipasang di luar GitHub ketahuan. */
-const KODE_VERSI = '2026-12-03.1';
+const KODE_VERSI = '2026-12-03.2';
 
 const CFG = {
   STORE: '2299',
@@ -7159,6 +7159,10 @@ function promoWebMin_(v) {
   const t = String(v).trim();
   return !t || /tidak\s*ada|^-$/i.test(t) ? '' : 'Min. belanja ' + t.slice(0, 60);
 }
+/** Judul ramah pelanggan: buang istilah internal (SMDS, Nasional & On Branch). */
+function promoWebJudul_(t) {
+  return String(t || '').replace(/^SMDS\b/i, 'Harga Spesial Produk Pilihan').replace(/\s*\((nasional|on branch)[^)]*\)/ig, '').replace(/\s{2,}/g, ' ').trim().slice(0, 120);
+}
 function promoWebRingkas_(p) {
   const ket = (p.ket || []).map(String).filter(function (k) { return k && !/TIPS KASIR|^List:|💡|kasir|SAP|POS\b|kode promo|promo code/i.test(k); });
   return ket.slice(0, 3).join(' · ').slice(0, 600);
@@ -7185,13 +7189,13 @@ function promoWebSync_(paksa) {
     if (PROMOWEB_INTERNAL.test(String(p.title || ''))) return;
     b.ranges.forEach(function (r, i) {
       if (r[1] < hari) return;
-      const id = 'pw' + String(p.id).replace(/[^\w-]/g, '').slice(-14) + (b.ranges.length > 1 ? '-' + i : '');
+      const id = 'pw' + String(p.id).replace(/[^\w-]/g, '').slice(-18) + (b.ranges.length > 1 ? '-' + i : '');
       if (dibuang[id]) return;
       const min = promoWebMin_(p.minTrx);
       untukKatalog.push({ id: id,
-        judul: String(p.title || '').slice(0, 120), jenis: String(p.cat || 'Reguler').slice(0, 20),
+        judul: promoWebJudul_(p.title), jenis: String(p.cat || 'Reguler').slice(0, 20),
         mulai: r[0], selesai: r[1], syarat: [min, b.periodeToko ? 'Periode toko: ' + b.periodeToko : ''].filter(String).join(' · '),
-        produk: String(p.produk || '').slice(0, 200), ket: promoWebRingkas_(p), aktif: 'ya', diubah: now_(), oleh: 'otomatis', sumber: 'promoweb' });
+        produk: /sheet|list\b|^artikel/i.test(String(p.produk || '')) ? 'Produk pilihan bertanda harga promo' : String(p.produk || '').slice(0, 200), ket: promoWebRingkas_(p), aktif: 'ya', diubah: now_(), oleh: 'otomatis', sumber: 'promoweb' });
     });
   });
   // 2) list artikel → harga promo per SKU & New Arrival
