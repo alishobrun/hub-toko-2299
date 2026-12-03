@@ -2066,3 +2066,38 @@ table.t.hris{font-size:13px}
 
 html[data-theme=dark] .cari-cepat{background:var(--panel);color:var(--fg)}
 html[data-theme=dark] .cari-cepat kbd{background:#1C2846;color:#C9D2E6;border-color:#2A3A60}
+
+/* =================== Laptop: lebih rapi & mudah dibaca =================== */
+@media (min-width:960px){
+  html:not([data-theme=dark]){--bg:#EEF1F6;--panel:#FFFFFF}
+  html:not([data-theme=dark]) body{background:var(--bg)}
+  /* kartu datar dengan bayangan halus (tanpa efek timbul ganda) */
+  html:not([data-theme=dark]) :is(.card,.ach-card,.kpi,.quick a,.tugas-card,.admin-home,.duty-card,.peng-banner,.ho-home,.ap-home){
+    border:1px solid #E2E6EE!important;outline:0!important;box-shadow:0 1px 2px rgba(10,26,79,.05),0 10px 24px -18px rgba(10,26,79,.35)!important}
+  html:not([data-theme=dark]) .hero{outline:0;box-shadow:0 12px 28px -18px rgba(10,26,79,.6)}
+  html:not([data-theme=dark]) .ach-lab b{box-shadow:none}
+  .topbar{background:rgba(238,241,246,.9)!important}
+  /* keterangan halaman: cukup satu baris teks, bukan kotak */
+  .page-desc{background:transparent!important;border:0!important;outline:0!important;box-shadow:none!important;padding:0 2px!important;margin:-4px 0 14px!important}
+  .page-desc p{font-size:13.5px;color:#5E6A85}
+  /* angka pencapaian tidak berdesakan */
+  .ach-pct{font-size:clamp(26px,2.3vw,34px)}
+  .ach-lab b{font-size:11.5px;padding:5px 10px 5px 8px}
+  .ach-lab small{font-size:12px}
+  .hero{padding:16px 22px!important}
+  .hero h2{font-size:22px}
+  .hero p{font-size:14px;margin-top:4px}
+  /* topbar lebih tenang */
+  .cari-cepat{justify-content:flex-start}
+  .cari-cepat span{text-align:left}
+  .btn-out{background:transparent;color:var(--navy-900);border:1px solid #D5DBE6;padding:8px 14px}
+  .btn-out:hover{background:#fff;border-color:#C0392B;color:#C0392B}
+  /* Beranda: tanpa judul kecil ganda di atas kartu yang sudah berjudul */
+  .beranda-dash .lipat-h{display:none}
+  .beranda-dash .lipat.tutup .lipat-b{display:block}
+  .beranda-dash .lipat{margin-top:16px}
+  .beranda-dash .sec-lab{margin:0 4px 10px}
+  .bd-kanan>*+*{margin-top:16px}
+  .bd-kiri .grid-3{gap:14px}
+}
+@media (min-width:960px) and (max-width:1599px){.topbar .user-name{display:none}}

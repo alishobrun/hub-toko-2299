@@ -939,7 +939,7 @@
     var row = lebar ? null : el('div', { class: 'grid grid-2 section' });
     var duty = el('a', { class: 'card duty-card', href: '#/jadwal', title: 'Buka jadwal lengkap' }, el('h3', { text: 'Bertugas hari ini' }), el('p', { class: 'sub', text: dLong(todayJkt()) }), el('div', { class: 'skel' }));
     var chartCard = el('div', { class: 'card' }, el('h3', { text: 'Sales harian bulan ini' }), el('p', { class: 'sub', text: 'Batang = sales, garis putus-putus = target harian' }), el('div', { class: 'skel' }));
-    if (lebar) { chartCard.classList.add('section'); duty.classList.add('section'); kiri.append(chartCard); kanan.append(duty); }
+    if (lebar) { chartCard.classList.add('section'); duty.classList.add('section'); kiri.append(chartCard, duty); }
     else { row.append(chartCard, duty); v.append(row); }
     var dokCard = el('a', { class: 'card dok-home section', href: '#/dokumentasi' }, el('div', { class: 'card-head' }, el('h3', { text: 'Dokumentasi hari ini' }), el('span', { class: 'duty-link' }, 'Unggah / lihat', icon('arrow'))), el('div', { class: 'skel', style: 'min-height:50px' }));
     apiSwr('dokList').then(function (d) {
