@@ -6801,8 +6801,26 @@
       if (p.mulai > t) return ['Mulai ' + dShort(p.mulai), 'c-warn'];
       return [p.selesai === t ? 'Hari terakhir' : 'Berlaku s/d ' + dShort(p.selesai), 'c-good'];
     }
+    var webInfo = null;
     function load() {
       api('katalogPromoList').then(function (d) { data = d; draw(); }).catch(function (e) { box.replaceChildren(errBox(e)); });
+      api('promoWebInfo').then(function (r) { webInfo = r; draw(); }).catch(function () {});
+    }
+    function webCard() {
+      var x = webInfo && webInfo.info;
+      var btn = el('button', { class: 'btn btn-primary btn-sm', type: 'button', onclick: function () {
+        btn.disabled = true; btn.textContent = 'Menyinkronkan…';
+        api('promoWebSegarkan').then(function (r) { toast(r.promoKatalog + ' promo katalog · ' + r.sel + ' SKU harga promo diperbarui'); load(); })
+          .catch(function (e) { btn.disabled = false; btn.textContent = 'Sinkron sekarang'; toast(e.message, true); });
+      } }, icon('refresh'), 'Sinkron sekarang');
+      return el('div', { class: 'kt-bm kt-juknis' },
+        el('div', null, el('b', { text: 'Otomatis dari web Promo Eigerindo' }),
+          el('p', { class: 'sub', style: 'margin:4px 0 0', text: 'Dicek setiap jam. Promo yang berlaku untuk toko ini tampil di katalog sesuai tanggalnya, harga coret per produk ikut list artikel promo yang sedang aktif. Promo internal (kupon, ongkir Endless Aisle) dan promo khusus bazaar / toko terpilih dilewati. Promo yang kamu ubah di sini tidak ditimpa; yang dihapus tidak muncul lagi.' }),
+          x ? el('p', { class: 'sub', style: 'margin:6px 0 0' }, el('b', { text: 'Terakhir ' + x.waktu + ': ' }),
+            x.promoKatalog + ' promo tampil di katalog, ' + x.berlaku + ' dari ' + x.total + ' promo bulan ini berlaku di toko · ' + Number(x.sel).toLocaleString('id-ID') + ' SKU harga promo · ' + Number(x.na).toLocaleString('id-ID') + ' SKU New Arrival.',
+            x.dilewati && x.dilewati.length ? el('br') : null, x.dilewati && x.dilewati.length ? 'Tidak berlaku di toko ini: ' + x.dilewati.join(', ') + '.' : null) :
+            el('p', { class: 'sub', style: 'margin:6px 0 0', text: 'Belum pernah sinkron.' })),
+        btn);
     }
     // impor dari bookmark "Kirim promo ke katalog" (#/katalog?impor=…)
     var qs = (location.hash.split('?')[1] || ''), imp = new URLSearchParams(qs).get('impor');
@@ -6848,12 +6866,14 @@
       box.replaceChildren(el('div', { class: 'card-head' }, el('div', null, el('h3', { text: 'Promo di toko' }),
           el('p', { class: 'sub', text: 'Tampil sebagai tiket promo di katalog, lengkap dengan status berlaku (hari terakhir, mulai besok, berlaku s/d). Promo yang sudah lewat otomatis hilang dari katalog.' })),
           edit === 'baru' ? null : el('button', { class: 'btn btn-primary btn-sm', type: 'button', text: 'Tambah promo', onclick: function () { edit = 'baru'; draw(); } })),
+        webCard(),
+        el('details', { class: 'kt-cadangan' }, el('summary', { text: 'Cara cadangan: Juknis PDF / Integrated Hub' }),
         (function () {
           var inp = el('input', { type: 'file', accept: 'application/pdf,.pdf', hidden: true });
           var btn = el('button', { class: 'btn btn-primary btn-sm', type: 'button', onclick: function () { inp.click(); } }, icon('upload'), 'Unggah Juknis PDF');
           inp.addEventListener('change', function () { unggahJuknis(inp.files[0], btn); inp.value = ''; });
           return el('div', { class: 'kt-bm kt-juknis' },
-            el('div', null, el('b', { text: 'Cara utama: unggah PDF Juknis Promo bulanan' }),
+            el('div', null, el('b', { text: 'Unggah PDF Juknis Promo bulanan' }),
               el('p', { class: 'sub', style: 'margin:4px 0 0', text: 'Semua program promo dibaca otomatis: periode, minimal belanja, dan ketentuan (cashback, cicilan, aturan beli 2/3 pcs, dll.). Promo Factory Store, Bazaar dan toko terpilih dilewati. Promo hasil unggahan sebelumnya diganti; promo yang diisi manual tetap.' }),
               hasilJuknis ? el('p', { class: 'sub', style: 'margin:6px 0 0' }, el('b', { text: 'Terakhir: ' + hasilJuknis.file + ' · ' + hasilJuknis.dipakai + ' dari ' + hasilJuknis.total + ' program dipakai.' }),
                 hasilJuknis.dilewati.length ? ' Dilewati: ' + hasilJuknis.dilewati.join(', ') + '.' : '') : null),
@@ -6866,14 +6886,14 @@
               el('li', { text: 'Tiap ada Juknis baru: buka Integrated Hub Jateng 01, login, buka menu Info Promo (Juknis).' }),
               el('li', { text: 'Klik bookmark "Kirim promo ke katalog". Basecamp terbuka dan promo langsung tersimpan. Promo Factory Store & toko terpilih dilewati; promo yang diisi manual tidak ditimpa.' }))),
           el('a', { class: 'btn btn-orange btn-sm kt-bm-link', href: "javascript:(function(){var s=document.createElement('script');s.src='https://alishobrun.github.io/hub-toko-2299/assets/kirim-promo.js?t='+Date.now();document.body.appendChild(s);})();",
-            title: 'Seret ke bilah bookmark', onclick: function (e) { e.preventDefault(); toast('Seret tombol ini ke bilah bookmark Chrome, jangan diklik di sini'); } }, icon('upload'), 'Kirim promo ke katalog')),
+            title: 'Seret ke bilah bookmark', onclick: function (e) { e.preventDefault(); toast('Seret tombol ini ke bilah bookmark Chrome, jangan diklik di sini'); } }, icon('upload'), 'Kirim promo ke katalog'))),
         edit === 'baru' ? form(null) : null,
         urut.length ? el('div', { class: 'kt-rows' }, urut.map(function (p) {
           if (edit === p.id) return form(p);
           var st = status(p);
           return el('div', { class: 'kt-row' },
             el('div', { class: 'kt-main' }, el('b', { text: p.judul }),
-              el('small', null, p.jenis + ' · ' + dShort(p.mulai) + ' – ' + dShort(p.selesai) + ' · ', el('b', { class: st[1], text: st[0] }), p.sumber === 'hub' ? ' · dari Integrated Hub' : p.sumber === 'juknis' ? ' · dari Juknis PDF' : p.sumber === 'manual' ? ' · diisi manual' : ''),
+              el('small', null, p.jenis + ' · ' + dShort(p.mulai) + ' – ' + dShort(p.selesai) + ' · ', el('b', { class: st[1], text: st[0] }), p.sumber === 'promoweb' ? ' · otomatis dari web Promo Eigerindo' : p.sumber === 'hub' ? ' · dari Integrated Hub' : p.sumber === 'juknis' ? ' · dari Juknis PDF' : p.sumber === 'manual' ? ' · diisi manual' : ''),
               p.ket ? el('small', { text: p.ket }) : null,
               p.syarat || p.produk ? el('small', { text: [p.syarat, p.produk].filter(Boolean).join(' · ') }) : null),
             el('div', { class: 'tags', style: 'align-self:center' },

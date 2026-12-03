@@ -1979,3 +1979,4 @@ table.t.hris{font-size:13px}
 .dok-dobel-btn{display:flex;flex-wrap:wrap;gap:8px}
 .dok-kembar{font-style:normal;font-size:11px;font-weight:600;padding:1px 6px;border-radius:999px;background:var(--warn,#E2A13B);color:#fff;margin-left:4px}
 .dok-besar{color:var(--bad,#C0392B);font-weight:600}
+.kt-cadangan{margin:10px 0}.kt-cadangan>summary{cursor:pointer;font-size:13px;font-weight:600;color:var(--muted,#6B7690);padding:6px 0}

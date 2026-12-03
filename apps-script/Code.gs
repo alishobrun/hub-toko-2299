@@ -11,7 +11,7 @@
 /** Versi kode. WAJIB dinaikkan setiap kali Code.gs diubah (format yyyy-MM-dd.n),
  *  lalu simpan ke GitHub (alishobrun/hub-toko-2299) SEBELUM dipasang. Halaman Kesehatan Data
  *  membandingkan angka ini dengan GitHub supaya kode yang dipasang di luar GitHub ketahuan. */
-const KODE_VERSI = '2026-12-02.2';
+const KODE_VERSI = '2026-12-03.1';
 
 const CFG = {
   STORE: '2299',
@@ -2047,7 +2047,7 @@ function syncTraffic_() {
   return { tanggal: tgl, traffic: traffic };
 }
 /** Dipanggil pemicu per jam supaya traffic tiap hari tetap tercatat walau web tidak dibuka. */
-function catatTraffic() { try { rapikanDrive_(); } catch (e) { Logger.log('drive: ' + e); } try { cadanganHarian_(); } catch (e) { Logger.log('cadangan: ' + e); } try { bersihSesi_(); } catch (e) { Logger.log('sesi: ' + e); } try { cekDokumentasi_(); } catch (e) { Logger.log('dok: ' + e); } try { kirimFeedback_(); } catch (e) { Logger.log('fb: ' + e); } return syncTraffic_(); }
+function catatTraffic() { try { rapikanDrive_(); } catch (e) { Logger.log('drive: ' + e); } try { cadanganHarian_(); } catch (e) { Logger.log('cadangan: ' + e); } try { bersihSesi_(); } catch (e) { Logger.log('sesi: ' + e); } try { cekDokumentasi_(); } catch (e) { Logger.log('dok: ' + e); } try { promoWebSync_(false); } catch (e) { Logger.log('promo web: ' + e); } try { kirimFeedback_(); } catch (e) { Logger.log('fb: ' + e); } return syncTraffic_(); }
 function pasangCatatTraffic_() {
   ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'catatTraffic') ScriptApp.deleteTrigger(t); });
   ScriptApp.newTrigger('catatTraffic').timeBased().everyHours(1).create();
@@ -7116,6 +7116,139 @@ function koleksiAktif_(items) {
     .sort(function (a, b) { return a.u - b.u; });
 }
 
+/* ---------- Sinkron otomatis dari web Promo Eigerindo (promo-eigerindo.github.io/Promo) ----------
+ * Tiap jam: masuk sebagai toko (No Site, tanpa kata sandi), baca promo & list artikel bulan berjalan.
+ * Hasil: (1) promo yang berlaku untuk toko ini & layak dilihat pelanggan → tab katalog_promo (sumber 'promoweb'),
+ *        (2) harga promo per SKU (Store Selected, Outlive, dst.) + list New Arrival → promo_bulanan.json (dipakai katalog & New Arrival). */
+const PROMOWEB_API = 'https://script.google.com/macros/s/AKfycbxBIjchCsEycRPe3Omk5MZ9Jcfn5li98ccXjCFeRUR_6GTXxL60ziPXoil5XhlWimfMaA/exec';
+const PROMOWEB_INTERNAL = /ongkir|endless\s*aisle|kupon|coupon|karyawan|employee|affiliat|easap|tax\s*invoice|voucher\s*eigerindo|reward\s*ra|insentif/i;
+function promoWebJson_(r) {
+  let j = null;
+  try { j = JSON.parse(r.getContentText()); } catch (e) { throw new Error('Web promo tidak menjawab (' + r.getResponseCode() + ')'); }
+  if (j && j.error) throw new Error('Web promo: ' + (j.message || j.error));
+  return j;
+}
+function promoWebGet_(a, token, extra) {
+  const q = ['a=' + encodeURIComponent(a), 't=' + encodeURIComponent(token)];
+  Object.keys(extra || {}).forEach(function (k) { q.push(k + '=' + encodeURIComponent(extra[k])); });
+  return promoWebJson_(UrlFetchApp.fetch(PROMOWEB_API + '?' + q.join('&'), { muteHttpExceptions: true, followRedirects: true }));
+}
+/** Promo ini berlaku untuk toko kita? Hasil: null (tidak) atau { ranges } (periode khusus toko bila ada di tabel toko terpilih).
+ *  tipe = jenis toko kita (mis. 'Store', 'Flagship', 'EAS', 'Showroom') untuk promo yang hanya berlaku di jenis toko tertentu. */
+function promoWebBerlaku_(p, tipe) {
+  const site = String(p.site || 'reguler').toLowerCase(), bl = String(p.berlaku || '');
+  const ranges = (p.ranges || []).filter(function (r) { return r && /^\d{4}-\d{2}-\d{2}$/.test(r[0]) && /^\d{4}-\d{2}-\d{2}$/.test(r[1]); });
+  let baris = null;
+  (p.extra || []).forEach(function (x) { (x && x.table || []).forEach(function (row) { if (String(row[0]).trim() === CFG.STORE) baris = row; }); });
+  if (baris) return { ranges: ranges, periodeToko: site === 'selected' ? String(baris[baris.length - 1] || '') : '' };
+  if (site === 'selected') return null;
+  const UMUM = /store\s*reguler|toko\s*reguler|all\s*site|all\s*store|semua\s*toko|seluruh\s*toko/i;
+  if (/flagship/i.test(bl) && /\beas\b/i.test(bl) && /showroom/i.test(bl) && !/sesuai\s*list|terpilih/i.test(bl)) return { ranges: ranges }; // "All Flagship, EAS, Showroom" = semua toko reguler
+  if (site === 'bazaar' && !UMUM.test(bl)) return null;
+  if (/hanya\s+(untuk\s+)?(bazaar|factory|fs\b)/i.test(bl)) return null;
+  if (/sesuai\s*list|toko\s*terpilih|\b\d+\s*toko\b/i.test(bl) && !UMUM.test(bl)) return null; // daftar toko tidak memuat toko kita
+  if (/flagship|\beas\b|showroom|factory|\bfs\b|bazaar|outlet/i.test(bl) && !UMUM.test(bl)) {
+    if (!tipe || bl.toLowerCase().indexOf(String(tipe).toLowerCase()) < 0) return null;
+  }
+  return { ranges: ranges };
+}
+function promoWebMin_(v) {
+  if (v === '' || v == null) return '';
+  const n = Number(v);
+  if (n > 0) return 'Min. belanja Rp' + String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  const t = String(v).trim();
+  return !t || /tidak\s*ada|^-$/i.test(t) ? '' : 'Min. belanja ' + t.slice(0, 60);
+}
+function promoWebRingkas_(p) {
+  const ket = (p.ket || []).map(String).filter(function (k) { return k && !/TIPS KASIR|^List:|💡|kasir|SAP|POS\b|kode promo|promo code/i.test(k); });
+  return ket.slice(0, 3).join(' · ').slice(0, 600);
+}
+function promoWebSync_(paksa) {
+  const props = PropertiesService.getScriptProperties();
+  const login = promoWebJson_(UrlFetchApp.fetch(PROMOWEB_API, { method: 'post', contentType: 'text/plain;charset=utf-8', muteHttpExceptions: true, followRedirects: true,
+    payload: JSON.stringify({ a: 'login', site: CFG.STORE, pw: '', ua: 'Basecamp 2299 (sinkron promo otomatis)' }) }));
+  if (!login.token) throw new Error('Web promo: gagal masuk sebagai toko ' + CFG.STORE);
+  const boot = promoWebGet_('boot', login.token);
+  const D = boot.data || {}, bulan = today_().slice(0, 7), hari = today_();
+  const tanda = String(boot.rev || '') + '|' + hari;
+  if (!paksa && props.getProperty('PROMOWEB_TANDA') === tanda) return { berubah: false, cek: now_() };
+  const promos = (D.promos || []).filter(function (p) { return String(p.month || '').slice(0, 7) === bulan || String(p.id || '').indexOf(bulan) === 0; });
+  const tipe = props.getProperty('PROMOWEB_TIPE') || '';
+  let dibuang = {}; try { dibuang = JSON.parse(props.getProperty('PROMOWEB_BUANG') || '{}'); } catch (e) {}
+  // 1) promo untuk katalog pelanggan
+  const pakai = {}, untukKatalog = [], dilewati = [];
+  promos.forEach(function (p) {
+    const b = promoWebBerlaku_(p, tipe);
+    if (!b) dilewati.push(String(p.title || '').slice(0, 60));
+    if (!b) return;
+    pakai[String(p.id)] = { p: p, ranges: b.ranges };
+    if (PROMOWEB_INTERNAL.test(String(p.title || ''))) return;
+    b.ranges.forEach(function (r, i) {
+      if (r[1] < hari) return;
+      const id = 'pw' + String(p.id).replace(/[^\w-]/g, '').slice(-14) + (b.ranges.length > 1 ? '-' + i : '');
+      if (dibuang[id]) return;
+      const min = promoWebMin_(p.minTrx);
+      untukKatalog.push({ id: id,
+        judul: String(p.title || '').slice(0, 120), jenis: String(p.cat || 'Reguler').slice(0, 20),
+        mulai: r[0], selesai: r[1], syarat: [min, b.periodeToko ? 'Periode toko: ' + b.periodeToko : ''].filter(String).join(' · '),
+        produk: String(p.produk || '').slice(0, 200), ket: promoWebRingkas_(p), aktif: 'ya', diubah: now_(), oleh: 'otomatis', sumber: 'promoweb' });
+    });
+  });
+  // 2) list artikel → harga promo per SKU & New Arrival
+  const art = promoWebGet_('art', login.token, { m: bulan, v: Date.now() });
+  const lists = art.lists || [], sel = {}, naRaw = [], pakaiList = [];
+  const aktifHariIni = function (id) { const x = pakai[id]; return x && x.ranges.some(function (r) { return r[0] <= hari && hari <= r[1]; }); };
+  lists.forEach(function (l) {
+    const cols = (l.cols || []).map(function (c) { return String(c).toLowerCase(); }), rows = l.rows || [];
+    const off = 2; // baris = [sku, nama, ...kolom]
+    if (/new\s*prod|new\s*arrival/i.test(String(l.name || ''))) {
+      const iC = cols.indexOf('cross-site'), i2 = cols.indexOf('lv2-description'), i3 = cols.indexOf('lv3-description'), i4 = cols.indexOf('lv4-description');
+      rows.forEach(function (r) { if (/^\d{9,13}$/.test(String(r[0]))) naRaw.push([String(r[0]), iC >= 0 ? String(r[iC + off] || '') : '', String(r[1] || '').slice(0, 120), i2 >= 0 ? String(r[i2 + off] || '') : '', i3 >= 0 ? String(r[i3 + off] || '') : '', i4 >= 0 ? String(r[i4 + off] || '') : '']); });
+      pakaiList.push(l.name + ' (' + rows.length + ')');
+      return;
+    }
+    if (!l.promoId || !aktifHariIni(String(l.promoId))) return;
+    const pc = Number(l.pc), dc = Number(l.dc), iN = cols.indexOf('netto'), iR = cols.indexOf('remark');
+    if (!(pc >= 0) || !(dc >= 0 || Number(l.dfix) > 0)) return;
+    let n = 0;
+    rows.forEach(function (r) {
+      const sku = String(r[0]);
+      if (!/^\d{9,13}$/.test(sku)) return;
+      const harga = Number(r[pc + off]) || 0;
+      let disc = dc >= 0 ? Number(r[dc + off]) || 0 : Number(l.dfix) || 0;
+      if (disc > 1) disc = disc / 100;
+      if (!harga || !(disc > 0) || disc >= 1) return;
+      const netto = iN >= 0 && Number(r[iN + off]) > 0 ? Number(r[iN + off]) : Math.round(harga * (1 - disc));
+      if (!sel[sku] || netto < sel[sku][1]) { sel[sku] = [disc, netto, harga, iR >= 0 ? String(r[iR + off] || '') : '']; n++; }
+    });
+    pakaiList.push(l.name + ' (' + n + ')');
+  });
+  // harga New Arrival dari master artikel
+  const M = {}; read_('master').forEach(function (m) { M[String(m.varian)] = Number(m.harga) || 0; });
+  const na = naRaw.map(function (r) { return r.concat([M[r[1]] || 0]); });
+  const hasil = { promoKatalog: untukKatalog.length, berlaku: Object.keys(pakai).length, total: promos.length, sel: Object.keys(sel).length, na: na.length, list: pakaiList, dilewati: dilewati, tipe: tipe };
+  withLock_(function () {
+    if (na.length || Object.keys(sel).length) {
+      const P = { bulan: bulan, file: 'Web Promo Eigerindo (otomatis)', waktu: now_(), oleh: 'Sinkron otomatis', na: na, sel: sel, sumber: 'promoweb' };
+      const isi = JSON.stringify(P), f = promoFile_();
+      if (f) f.setContent(isi); else folderSistem_().createFile(Utilities.newBlob(isi, 'application/json', PROMO_FILE));
+      props.setProperty('PROMO_VER', String(Number(props.getProperty('PROMO_VER') || 0) + 1));
+    }
+    if (untukKatalog.length || promos.length) {
+      const tetap = read_('katalog_promo').filter(function (r) { return String(r.sumber) === 'manual'; });
+      const adaManual = {}; tetap.forEach(function (r) { adaManual[String(r.id)] = 1; }); // promo otomatis yang sudah diubah admin tidak ditimpa
+      writeAll_('katalog_promo', tetap.concat(untukKatalog.filter(function (r) { return !adaManual[r.id]; })));
+    }
+    katalogBaru_();
+  }, 60000);
+  props.setProperty('PROMOWEB_TANDA', tanda);
+  props.setProperty('PROMOWEB_INFO', JSON.stringify(Object.assign({ waktu: now_(), rev: String(boot.rev || '') }, hasil)));
+  return Object.assign({ berubah: true }, hasil);
+}
+
+/** Bisa dijalankan manual dari editor Apps Script (Run → sinkronPromoWeb). */
+function sinkronPromoWeb() { const r = promoWebSync_(true); Logger.log(JSON.stringify(r)); return r; }
+
 /* ---------- promo umum toko (tab katalog_promo) ---------- */
 function promoTokoOut_(r) {
   return { id: String(r.id), sumber: String(r.sumber || ''), judul: String(r.judul || ''), jenis: String(r.jenis || ''), mulai: toIsoDate_(r.mulai) || String(r.mulai || ''),
@@ -7133,6 +7266,28 @@ Object.assign(API, {
   katalogPromoList: function (req) {
     auth_(req, true);
     return read_('katalog_promo').map(promoTokoOut_).sort(function (a, b) { return a.selesai < b.selesai ? 1 : -1; });
+  },
+  /** Admin: status sinkron web Promo Eigerindo. */
+  promoWebInfo: function (req) {
+    auth_(req, true);
+    const props = PropertiesService.getScriptProperties();
+    let x = null; try { x = JSON.parse(props.getProperty('PROMOWEB_INFO') || 'null'); } catch (e) {}
+    return { info: x, tipe: props.getProperty('PROMOWEB_TIPE') || '' };
+  },
+  /** Admin: jenis toko kita untuk promo yang hanya berlaku di jenis toko tertentu (Flagship/EAS/Showroom). */
+  promoWebTipe: function (req) {
+    const u = auth_(req, true), t = String(req.tipe || '');
+    if (['', 'Store', 'Flagship', 'EAS', 'Showroom'].indexOf(t) < 0) throw new Error('Jenis toko tidak dikenal');
+    PropertiesService.getScriptProperties().setProperty('PROMOWEB_TIPE', t);
+    log_(u.username, 'jenis toko promo', t || '(kosong)');
+    return promoWebSync_(true);
+  },
+  /** Admin: sinkron sekarang dari web Promo Eigerindo. */
+  promoWebSegarkan: function (req) {
+    const u = auth_(req, true);
+    const r = promoWebSync_(true);
+    log_(u.username, 'sinkron promo web', r.promoKatalog + ' promo katalog · ' + r.sel + ' SKU harga promo · ' + r.na + ' New Arrival');
+    return r;
   },
   /** Admin: tambah / ubah satu promo toko. */
   katalogPromoSimpan: function (req) {
@@ -7178,6 +7333,11 @@ Object.assign(API, {
   /** Admin: hapus satu promo toko. */
   katalogPromoHapus: function (req) {
     const u = auth_(req, true), id = String(req.id || '');
+    if (/^pw/.test(id)) {
+      const props = PropertiesService.getScriptProperties();
+      let b = {}; try { b = JSON.parse(props.getProperty('PROMOWEB_BUANG') || '{}'); } catch (e) {}
+      b[id] = today_(); props.setProperty('PROMOWEB_BUANG', JSON.stringify(b));
+    }
     withLock_(function () {
       writeAll_('katalog_promo', read_('katalog_promo').filter(function (r) { return String(r.id) !== id; }));
       katalogBaru_();
