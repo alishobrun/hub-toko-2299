@@ -950,7 +950,7 @@
     }).catch(function () { dokCard.remove(); });
     kiri.append(lipat('dok', 'Dokumentasi hari ini', dokCard));
     kiri.append(lipat('ap', 'Apresiasi tim', apBeranda()));
-    v.append(el('div', { class: 'quick section' },
+    (lebar ? kiri : v).append(el('div', { class: 'quick section' },
       el('a', { href: '#/briefing' }, icon('sun'), 'Briefing Pagi', el('span', { text: 'Teks WA untuk tim' })),
       el('a', { href: '#/unggahdata' }, icon('upload'), 'Unggah Data', el('span', { text: 'DSR, By Bin, POS, CARE sekaligus' })),
       el('a', { href: '#/monitoring' }, icon('chart'), 'Monitoring', el('span', { text: 'Achievement & UPT' })),
