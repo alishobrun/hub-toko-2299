@@ -360,24 +360,46 @@
     { id: '_menu', label: 'Menu', icon: 'grid', badge: ['admin', 'pengumuman', 'feedback', 'handover', 'kabari'] }
   ];
 
+  // Laptop: menu kiri bisa diciutkan jadi kolom ikon. Belum pernah dipilih → otomatis ciut di layar < 1440px.
+  function railOn() { var p = store.get('rail'); return p ? p === '1' : window.innerWidth < 1440; }
+  try { window.matchMedia('(min-width: 1200px)').addEventListener('change', function () { if (current() === 'beranda' && $('.shell')) render(); }); } catch (e) { /* browser lama */ }
+  function pasangRail() { document.documentElement.classList.toggle('rail', railOn()); }
+  pasangRail();
+  window.addEventListener('resize', function () { if (!store.get('rail')) pasangRail(); });
+  function posFly(grp) {
+    if (!document.documentElement.classList.contains('rail')) return;
+    var list = grp.querySelector('.snav-items'); if (!list) return;
+    var r = grp.getBoundingClientRect();
+    list.style.top = Math.max(8, r.top - 6) + 'px';
+    requestAnimationFrame(function () {
+      var h = list.offsetHeight;
+      if (h && r.top - 6 + h > window.innerHeight - 8) list.style.top = Math.max(8, window.innerHeight - 8 - h) + 'px';
+    });
+  }
+  function tutupFly(kecuali) { document.querySelectorAll('.snav-group.buka').forEach(function (x) { if (x !== kecuali) x.classList.remove('buka'); }); }
+  document.addEventListener('click', function (e) { if (!e.target.closest('.snav-group')) tutupFly(); });
+
   function shell(m) {
     var fold = getFold();
     var side = el('nav', { class: 'snav' }, GROUPS.filter(function (g) { return visibleItems(g).length; }).map(function (g) {
       var items = visibleItems(g);
       if (g.id === 'beranda') {
-        return el('a', { href: '#/beranda', class: 'snav-home', style: '--c:' + g.color, 'aria-current': m.r.id === 'beranda' ? 'page' : null },
+        return el('a', { href: '#/beranda', class: 'snav-home', title: 'Beranda', style: '--c:' + g.color, 'aria-current': m.r.id === 'beranda' ? 'page' : null },
           el('span', { class: 'tile' }, icon(g.icon)), el('span', { class: 'lbl', text: 'Beranda' }));
       }
       var folded = fold.indexOf(g.id) >= 0 && g !== m.g;
       var grp = el('div', { class: 'snav-group' + (folded ? ' folded' : '') + (g === m.g ? ' cur' : ''), style: '--c:' + g.color });
-      var head = el('button', { type: 'button', class: 'snav-head', 'aria-expanded': String(!folded), onclick: function () {
+      var head = el('button', { type: 'button', class: 'snav-head', title: g.label, 'aria-expanded': String(!folded), onclick: function () {
+        if (document.documentElement.classList.contains('rail')) { tutupFly(grp); posFly(grp); grp.classList.toggle('buka'); return; }
         var f = getFold(), i = f.indexOf(g.id);
         if (grp.classList.toggle('folded')) { if (i < 0) f.push(g.id); } else if (i >= 0) f.splice(i, 1);
         head.setAttribute('aria-expanded', String(!grp.classList.contains('folded')));
         store.set('fold', JSON.stringify(f));
-      } }, el('span', { class: 'dotc' }), el('span', { class: 'lbl', text: g.label }), badgeEl(groupCount(g), 'grp'), el('span', { class: 'chev' }, icon('chev')));
-      var list = el('div', { class: 'snav-items' }, el('div', { class: 'snav-in' }, items.map(function (x) {
-        return el('a', { href: '#/' + x.id, class: 'snav-item', 'data-id': x.id, 'aria-current': x.id === m.r.id ? 'page' : null },
+      } }, el('span', { class: 'tile gtile' }, icon(g.icon)), el('span', { class: 'dotc' }), el('span', { class: 'lbl', text: g.label }), badgeEl(groupCount(g), 'grp'), el('span', { class: 'chev' }, icon('chev')));
+      grp.addEventListener('mouseenter', function () { posFly(grp); });
+      grp.addEventListener('focusin', function () { posFly(grp); });
+      var list = el('div', { class: 'snav-items' }, el('div', { class: 'snav-in' }, el('div', { class: 'snav-fly-h', text: g.label }), items.map(function (x) {
+        return el('a', { href: '#/' + x.id, class: 'snav-item', title: x.desc || x.label, 'data-id': x.id, 'aria-current': x.id === m.r.id ? 'page' : null },
           el('span', { class: 'tile' }, icon(x.icon)), el('span', { class: 'lbl', text: x.label }), badgeEl(badgeCount(x.id)));
       })));
       grp.append(head, list);
@@ -407,12 +429,18 @@
           el('div', { class: 'brand-row' }, el('img', { class: 'bc-badge', src: 'assets/basecamp-mini.svg', alt: '' }),
             el('div', { class: 'brand-txt' }, el('b', { text: APP }), el('span', { text: CFG.STORE_NAME })))),
         side,
+        el('button', { type: 'button', class: 'rail-btn', title: 'Ciutkan / lebarkan menu', 'aria-label': 'Ciutkan atau lebarkan menu', onclick: function () {
+          var on = !document.documentElement.classList.contains('rail');
+          store.set('rail', on ? '1' : '0'); pasangRail(); tutupFly();
+        } }, el('span', { class: 'rail-ic' }, icon('chev')), el('span', { class: 'lbl', text: 'Ciutkan menu' })),
         el('div', { class: 'side-foot' }, el('div', { text: 'Dibuat oleh' }), el('b', { text: 'Ali Muhammad Shobrun' }))),
       el('div', { class: 'main-col' },
         el('header', { class: 'topbar' },
           el('div', { class: 'topbar-in' },
             el('a', { class: 'brand-sm', href: '#/beranda', 'aria-label': 'Beranda' }, el('img', { class: 'bc-mini', src: 'assets/basecamp-mini.svg', alt: '' }), el('span', { class: 'brand-t' }, el('b', { text: 'Basecamp 2299' }), el('small', { text: 'EIGER ' + CFG.STORE_NAME }))),
             el('span', { class: 'page-title' }, crumb),
+            el('button', { type: 'button', class: 'cari-cepat', title: 'Cari menu atau barang (Ctrl+K)', onclick: function () { openSheet(m, true); } },
+              icon('search'), el('span', { text: 'Cari menu / barang' }), el('kbd', { text: 'Ctrl K' })),
             el('span', { class: 'user-name', text: S.user ? S.user.nama : '' }),
             el('span', { class: 'chip' }, icon('store'), CFG.STORE),
             bell,
@@ -439,12 +467,27 @@
     var all = []; GROUPS.forEach(function (g) { if (g.id !== 'beranda') visibleItems(g).forEach(function (x) { all.push({ x: x, g: g }); }); });
     return all.filter(function (a) { return k[a.x.id]; }).sort(function (a, b) { return k[b.x.id] - k[a.x.id]; }).slice(0, 4);
   }
-  function openSheet(m) {
+  // Ctrl+K atau "/" (di luar kolom isian): cari menu / barang dari mana saja
+  window.addEventListener('keydown', function (e) {
+    if (!S.token || !S.user) return;
+    var ketik = /^(INPUT|TEXTAREA|SELECT)$/.test((e.target && e.target.tagName) || '') || (e.target && e.target.isContentEditable);
+    if (((e.ctrlKey || e.metaKey) && (e.key === 'k' || e.key === 'K')) || (e.key === '/' && !ketik && !e.ctrlKey && !e.metaKey && !e.altKey)) {
+      if (!$('.shell')) return;
+      e.preventDefault();
+      if (menuEl && menuEl.classList.contains('palet')) { closeMenu(); return; }
+      openSheet(routeOf(current()) || routeOf('beranda'), true);
+    }
+  });
+  function openSheet(m, palet) {
     closeMenu();
     document.body.classList.add('no-scroll');
     var body = el('div', { class: 'sheet-body' });
     var cari = el('input', { type: 'search', class: 'sheet-cari', placeholder: 'Cari menu… (mis. kas, jadwal, stok)', 'aria-label': 'Cari menu' });
     cari.addEventListener('input', function () { isi(cari.value); });
+    cari.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') { var a = body.querySelector('.sheet-hit, .sheet-tile'); if (a) { e.preventDefault(); a.click(); } }
+      else if (e.key === 'ArrowDown') { var b = body.querySelector('a, button'); if (b) { e.preventDefault(); b.focus(); } }
+    });
     var cariBox = el('div', { class: 'sheet-cari-w' }, icon('search'), cari);
     var panel = el('div', { class: 'sheet', role: 'dialog', 'aria-label': 'Semua menu' },
       el('div', { class: 'sheet-grip' }),
@@ -466,6 +509,11 @@
             el('span', { class: 'tile' }, icon(x.icon)), el('span', null, el('b', { text: x.label }), el('small', { text: g.label + (x.desc ? ' · ' + x.desc : '') }))) });
         }); });
         hasil = hasil.sort(function (a, b2) { return b2.s - a.s; }).map(function (h) { return h.e; });
+        if (q.length >= 2) {
+          var qAsli = String(cari.value || '').trim();
+          hasil.push(el('a', { href: '#/cari', class: 'sheet-hit sheet-hit-barang', style: '--c:#0EA5E9', onclick: function () { S.cariQ = qAsli; } },
+            el('span', { class: 'tile' }, icon('search')), el('span', null, el('b', { text: 'Cari barang "' + qAsli + '"' }), el('small', { text: 'Lokasi bin & stok per SKU / artikel' }))));
+        }
         body.replaceChildren(hasil.length ? el('div', { class: 'sheet-hits' }, hasil) : el('p', { class: 'muted', style: 'padding:8px 4px', text: 'Menu "' + q + '" tidak ditemukan.' }));
         return;
       }
@@ -480,8 +528,9 @@
         }));
     }
     isi('');
-    menuEl = el('div', { class: 'sheet-wrap', onclick: function (e) { if (e.target === menuEl) closeMenu(); } }, panel);
+    menuEl = el('div', { class: 'sheet-wrap' + (palet ? ' palet' : ''), onclick: function (e) { if (e.target === menuEl) closeMenu(); } }, panel);
     document.body.appendChild(menuEl);
+    if (palet) { panel.querySelector('.sheet-head b').textContent = 'Cari menu atau barang'; setTimeout(function () { cari.focus(); }, 30); }
   }
 
   /* ---------- notifikasi (lonceng) ---------- */
@@ -877,17 +926,21 @@
       el('div', { class: 'hero-right', id: 'hero-info', text: nowJkt() })));
     var kpis = el('div', { class: 'grid grid-3' }, el('div', { class: 'skel' }), el('div', { class: 'skel' }), el('div', { class: 'skel' }));
     var admin = isAdmin();
-    if (admin) v.append(adminCard()); else v.append(tugasCard());
-    v.append(pengBanner());
-    v.append(lipat('kas', 'Kas hari ini', kasCard()));
-    if (!admin) { v.append(sayaCard()); v.append(hoBeranda()); }
-    v.append(el('div', { class: 'sec-lab', text: 'Pencapaian sales' }), kpis);
-    if (admin) v.append(hoBeranda());
-    var row = el('div', { class: 'grid grid-2 section' });
+    // Laptop lebar: dashboard 2 kolom (kiri = sales & data, kanan = tugas, kas, jadwal). HP: satu kolom seperti biasa.
+    var lebar = window.matchMedia('(min-width: 1200px)').matches;
+    var kiri = lebar ? el('div', { class: 'bd-kiri' }) : v, kanan = lebar ? el('div', { class: 'bd-kanan' }) : v;
+    if (lebar) v.append(el('div', { class: 'beranda-dash' }, kiri, kanan));
+    if (admin) kanan.append(adminCard()); else kanan.append(tugasCard());
+    kanan.append(pengBanner());
+    kanan.append(lipat('kas', 'Kas hari ini', kasCard()));
+    if (!admin) { kanan.append(sayaCard()); (lebar ? kiri : v).append(hoBeranda()); }
+    kiri.append(el('div', { class: 'sec-lab', text: 'Pencapaian sales' }), kpis);
+    if (admin) kiri.append(hoBeranda());
+    var row = lebar ? null : el('div', { class: 'grid grid-2 section' });
     var duty = el('a', { class: 'card duty-card', href: '#/jadwal', title: 'Buka jadwal lengkap' }, el('h3', { text: 'Bertugas hari ini' }), el('p', { class: 'sub', text: dLong(todayJkt()) }), el('div', { class: 'skel' }));
     var chartCard = el('div', { class: 'card' }, el('h3', { text: 'Sales harian bulan ini' }), el('p', { class: 'sub', text: 'Batang = sales, garis putus-putus = target harian' }), el('div', { class: 'skel' }));
-    row.append(chartCard, duty);
-    v.append(row);
+    if (lebar) { chartCard.classList.add('section'); duty.classList.add('section'); kiri.append(chartCard); kanan.append(duty); }
+    else { row.append(chartCard, duty); v.append(row); }
     var dokCard = el('a', { class: 'card dok-home section', href: '#/dokumentasi' }, el('div', { class: 'card-head' }, el('h3', { text: 'Dokumentasi hari ini' }), el('span', { class: 'duty-link' }, 'Unggah / lihat', icon('arrow'))), el('div', { class: 'skel', style: 'min-height:50px' }));
     apiSwr('dokList').then(function (d) {
       if (!d.siap && !d.items.length) { dokCard.remove(); return; }
@@ -895,8 +948,8 @@
       dokCard.replaceChildren(el('div', { class: 'card-head' }, el('h3', null, 'Dokumentasi hari ini', tugas.length ? el('span', { class: 'tag tag-bad', style: 'margin-left:8px', text: 'Tugas kamu' }) : null), el('span', { class: 'duty-link' }, 'Unggah / lihat', icon('arrow'))), dokStatusEl(d));
       if (tugas.length) dokCard.setAttribute('href', tugas[0].link);
     }).catch(function () { dokCard.remove(); });
-    v.append(lipat('dok', 'Dokumentasi hari ini', dokCard));
-    v.append(lipat('ap', 'Apresiasi tim', apBeranda()));
+    kiri.append(lipat('dok', 'Dokumentasi hari ini', dokCard));
+    (lebar ? kanan : v).append(lipat('ap', 'Apresiasi tim', apBeranda()));
     v.append(el('div', { class: 'quick section' },
       el('a', { href: '#/briefing' }, icon('sun'), 'Briefing Pagi', el('span', { text: 'Teks WA untuk tim' })),
       el('a', { href: '#/unggahdata' }, icon('upload'), 'Unggah Data', el('span', { text: 'DSR, By Bin, POS, CARE sekaligus' })),

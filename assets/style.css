@@ -1980,3 +1980,89 @@ table.t.hris{font-size:13px}
 .dok-kembar{font-style:normal;font-size:11px;font-weight:600;padding:1px 6px;border-radius:999px;background:var(--warn,#E2A13B);color:#fff;margin-left:4px}
 .dok-besar{color:var(--bad,#C0392B);font-weight:600}
 .kt-cadangan{margin:10px 0}.kt-cadangan>summary{cursor:pointer;font-size:13px;font-weight:600;color:var(--muted,#6B7690);padding:6px 0}
+
+/* =================== Laptop: menu ikon, isi lebih lebar & padat, dashboard, cari cepat =================== */
+.side .snav .gtile,.snav-fly-h,.rail-btn,.cari-cepat{display:none}
+@media (min-width:960px){
+  /* tampilan padat khusus laptop */
+  :root{--radius:16px;--radius-sm:12px;--shadow:6px 6px 16px var(--sf-lo),-5px -5px 12px var(--sf-hi);--sf-raise:4px 4px 10px var(--sf-lo),-3px -3px 8px var(--sf-hi)}
+  main.view{max-width:1720px;padding:20px 26px 44px}
+  .card{padding:16px}
+  .grid{gap:16px}
+  .section{margin-top:16px}
+  table.t{font-size:13.5px}
+  .t td,.t th{padding-top:8px;padding-bottom:8px}
+  .hero{padding:18px 24px;margin-bottom:14px}
+  .hero h2{font-size:24px}
+
+  /* tombol ciutkan menu */
+  .rail-btn{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:10px;margin:10px 0 0;padding:8px 10px;border-radius:10px;cursor:pointer;color:rgba(255,255,255,.6);font-size:13px;font-weight:600}
+  .rail-btn:hover{background:rgba(255,255,255,.07);color:#fff}
+  .rail-btn:focus-visible{outline:2px solid #fff}
+  .rail-ic{width:30px;height:30px;display:grid;place-items:center;border-radius:9px;background:rgba(255,255,255,.08)}
+  .rail-ic svg,.rail-ic .ic{width:16px;height:16px;transform:rotate(90deg);transition:transform .25s}
+  .shell{transition:grid-template-columns .25s ease}
+
+  /* mode ikon */
+  html.rail .shell{grid-template-columns:76px 1fr}
+  .side{z-index:45}
+  html.rail .side{padding:14px 10px;overflow-x:hidden}
+  html.rail .side .brand{align-items:center;padding:2px 0 14px;margin-bottom:10px}
+  html.rail .side .logo-plate,html.rail .side .brand-txt,html.rail .side-foot{display:none}
+  html.rail .side .bc-badge{width:44px;height:44px}
+  html.rail .side .snav>a .lbl,html.rail .snav-head .lbl,html.rail .snav-head .dotc,html.rail .snav-head .chev,html.rail .rail-btn .lbl{display:none}
+  html.rail .side .snav a.snav-home{justify-content:center;padding:7px 0}
+  html.rail .side .snav a.snav-home::before{left:-10px!important}
+  html.rail .side .snav a.snav-home:hover{transform:none}
+  html.rail .snav-group{margin-top:4px;position:static}
+  html.rail .snav-head{justify-content:center;padding:7px 0;position:relative;border-radius:12px}
+  html.rail .snav-head:hover,html.rail .snav-group:hover .snav-head,html.rail .snav-group.buka .snav-head{background:rgba(255,255,255,.08)}
+  html.rail .side .snav .gtile{display:grid}
+  html.rail .snav-group.cur .gtile{background:var(--c);color:#fff;box-shadow:0 6px 14px -4px var(--c)}
+  html.rail .snav-group.cur .snav-head::before{content:'';position:absolute;left:-10px;top:8px;bottom:8px;width:4px;border-radius:0 4px 4px 0;background:var(--c)}
+  html.rail .snav-head .nbadge.grp{display:inline-flex!important;position:absolute;top:2px;right:8px;margin:0}
+  html.rail .snav-head .nbadge.grp[data-n="0"]{display:none!important}
+  html.rail .rail-btn{justify-content:center;padding:8px 0}
+  html.rail .rail-ic svg,html.rail .rail-ic .ic{transform:rotate(-90deg)}
+  /* panel submenu melayang di samping ikon */
+  html.rail .snav-items{display:none;position:fixed;left:70px;top:80px;z-index:80;padding-left:10px;transition:none}
+  html.rail .snav-group:hover .snav-items,html.rail .snav-group:focus-within .snav-items,html.rail .snav-group.buka .snav-items{display:block}
+  html.rail .snav-in{width:250px;max-height:calc(100vh - 16px);overflow-y:auto;background:linear-gradient(180deg,#0E2266,#0A1A4F);border:1px solid rgba(255,255,255,.12);border-radius:14px;padding:8px;box-shadow:0 18px 40px rgba(5,12,40,.45);animation:flyIn .14s ease-out}
+  @keyframes flyIn{from{opacity:0;transform:translateX(-6px)}to{opacity:1;transform:none}}
+  html.rail .snav-fly-h{display:block;padding:6px 10px 8px;font-size:11.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:color-mix(in srgb,var(--c) 60%,#fff)}
+  html.rail .snav-in .lbl{display:block}
+  html.rail .side .snav a.snav-item::before{display:none}
+  html.rail .side .snav a.snav-item:hover{transform:none}
+
+  /* tombol cari cepat di topbar */
+  .cari-cepat{display:inline-flex;flex:0 1 300px;white-space:nowrap;align-items:center;gap:8px;height:38px;min-width:220px;padding:0 8px 0 12px;border:1px solid var(--line-2);border-radius:12px;background:#fff;color:var(--muted);font:inherit;font-size:13.5px;cursor:pointer;margin-left:auto}
+  .cari-cepat:hover{border-color:var(--navy-700,#1E3A8A);color:var(--navy-900)}
+  .cari-cepat svg{width:17px;height:17px;flex:none}
+  .cari-cepat span{flex:1;text-align:left;overflow:hidden;text-overflow:ellipsis}
+  .cari-cepat kbd{font:600 11px/1 inherit;padding:4px 6px;border-radius:6px;background:#EEF1F6;color:#5B6478;border:1px solid #DCE1EA}
+  .page-title{margin-right:0!important}
+  .topbar-in .page-title{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+  /* lembar menu jadi kotak cari di tengah layar */
+  .sheet-wrap.palet{align-items:flex-start;justify-content:center;padding-top:10vh}
+  .sheet-wrap.palet .sheet{width:min(680px,92vw);max-height:76vh;border-radius:18px;animation:paletIn .16s ease-out;box-shadow:0 30px 70px rgba(5,12,40,.4)}
+  .sheet-wrap.palet .sheet-grip{display:none}
+  .sheet-wrap.palet.closing .sheet{animation:fadeOut .15s ease forwards}
+  .sheet-wrap.palet .sheet-grid{grid-template-columns:repeat(5,1fr)}
+  @keyframes paletIn{from{opacity:0;transform:translateY(-10px) scale(.98)}to{opacity:1;transform:none}}
+  .sheet-hit:focus-visible,.sheet-tile:focus-visible{outline:2px solid var(--orange);outline-offset:2px}
+
+  /* tabel: judul kolom & kolom pertama tetap terlihat */
+  .scroll-x:has(> table.t:not(.t-light)),.t-wrap:has(> table.t:not(.t-light)){max-height:calc(100vh - 150px);overflow:auto}
+  .scroll-x > table.t:not(.t-light) tbody td:first-child,.t-wrap > table.t:not(.t-light) tbody td:first-child{position:sticky;left:0;z-index:1;background:var(--panel);box-shadow:6px 0 8px -7px rgba(10,26,79,.3)}
+  .scroll-x > table.t:not(.t-light) thead tr:first-child th:first-child,.t-wrap > table.t:not(.t-light) thead tr:first-child th:first-child{position:sticky;left:0;z-index:3}
+}
+@media (min-width:960px) and (max-width:1199px){.cari-cepat{min-width:0}.cari-cepat span,.cari-cepat kbd{display:none}}
+/* Beranda dashboard 2 kolom */
+.beranda-dash{display:grid;grid-template-columns:minmax(0,1.75fr) minmax(330px,1fr);gap:18px;align-items:start}
+.bd-kiri>.sec-lab:first-child{margin-top:0}
+.bd-kanan>*:first-child{margin-top:0}
+.bd-kanan .grid-3,.bd-kanan .stats{grid-template-columns:1fr}
+
+html[data-theme=dark] .cari-cepat{background:var(--panel);color:var(--fg)}
+html[data-theme=dark] .cari-cepat kbd{background:#1C2846;color:#C9D2E6;border-color:#2A3A60}
