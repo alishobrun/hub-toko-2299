@@ -360,6 +360,54 @@
     { id: '_menu', label: 'Menu', icon: 'grid', badge: ['admin', 'pengumuman', 'feedback', 'handover', 'kabari'] }
   ];
 
+  // Laptop: menu di atas (mega-menu ala Integrated Hub) atau menu samping. Bawaan: atas.
+  function navAtas() { return store.get('navmode') !== 'samping'; }
+  function pasangNav() { document.documentElement.classList.toggle('nav-atas', navAtas()); }
+  pasangNav();
+  var SUBMENU = {
+    sales: [['Pantau & laporan', ['monitoring', 'briefing', 'mingguan', 'pica', 'ipm']], ['Analisa penjualan', ['trend', 'ra', 'omni', 'produk', 'customer']]],
+    inventory: [['Stok & display', ['stok', 'stokart', 'display', 'cari', 'saranreq']], ['Gudang & STO', ['newarrival', 'buatsto', 'blindcount', 'putaway']]],
+    tim: [['Tim harian', ['pengumuman', 'todo', 'handover', 'apresiasi', 'feedback']], ['Jadwal', ['jadwal', 'request', 'tukar', 'simpanan']], ['Akun', ['akun']]],
+    adm: [['Tim & jadwal', ['persetujuan', 'jadwaldraf', 'admin', 'targetadm']], ['Sistem', ['pengaturan', 'kesehatan', 'aktivitas']]]
+  };
+  function tutupMega(kecuali) { document.querySelectorAll('.tnav-g.buka').forEach(function (x) { if (x !== kecuali) { x.classList.remove('buka'); var b = x.querySelector('.tnav-b'); if (b) b.setAttribute('aria-expanded', 'false'); } }); }
+  document.addEventListener('click', function (e) { if (!e.target.closest('.tnav-g')) tutupMega(); });
+  window.addEventListener('keydown', function (e) { if (e.key === 'Escape') { tutupMega(); var a = document.activeElement; if (a && a.closest && a.closest('.tnav-panel')) a.blur(); } });
+  function megaMenu(m) {
+    var groups = GROUPS.filter(function (g) { return g.id !== 'beranda' && visibleItems(g).length; });
+    function itemEl(x, g) {
+      return el('a', { href: '#/' + x.id, class: 'mega-it', 'data-id': x.id, style: '--c:' + g.color, 'aria-current': x.id === m.r.id ? 'page' : null, onclick: function () { tutupMega(); } },
+        el('span', { class: 'tile' }, icon(x.icon)),
+        el('span', { class: 'mega-tx' }, el('b', null, x.label, badgeEl(badgeCount(x.id))), x.desc ? el('small', { text: x.desc }) : null));
+    }
+    return el('nav', { class: 'tnav', 'aria-label': 'Menu utama' }, el('div', { class: 'tnav-in' },
+      el('a', { href: '#/beranda', class: 'tnav-b tnav-home' + (m.r.id === 'beranda' ? ' on' : ''), 'aria-current': m.r.id === 'beranda' ? 'page' : null }, icon('home'), el('span', { text: 'Beranda' })),
+      groups.map(function (g) {
+        var items = visibleItems(g), byId = {};
+        items.forEach(function (x) { byId[x.id] = x; });
+        var cols = (SUBMENU[g.id] || [[g.label, items.map(function (x) { return x.id; })]]).map(function (c) {
+          return [c[0], c[1].filter(function (id) { return byId[id]; }).map(function (id) { var x = byId[id]; delete byId[id]; return x; })];
+        });
+        var sisa = Object.keys(byId).map(function (k) { return byId[k]; });
+        if (sisa.length) cols.push(['Lainnya', sisa]);
+        cols = cols.filter(function (c) { return c[1].length; });
+        // grup kecil (≤5 menu, satu kolom) dipecah 2 kolom supaya panel tidak terlalu tinggi/sempit
+        if (cols.length === 1 && cols[0][1].length > 5) { var h = Math.ceil(cols[0][1].length / 2); cols = [[cols[0][0], cols[0][1].slice(0, h)], ['\u00a0', cols[0][1].slice(h)]]; }
+        var gEl = el('div', { class: 'tnav-g' + (g === m.g ? ' cur' : ''), 'data-g': g.id, style: '--c:' + g.color });
+        var btn = el('button', { type: 'button', class: 'tnav-b', 'aria-expanded': 'false', 'aria-haspopup': 'true', onclick: function () {
+          var buka = !gEl.classList.contains('buka'); tutupMega(gEl); gEl.classList.toggle('buka', buka); btn.setAttribute('aria-expanded', String(buka));
+        } }, icon(g.icon), el('span', { text: g.label }), badgeEl(groupCount(g), 'grp'), el('span', { class: 'tnav-car' }, icon('chev')));
+        var panel = el('div', { class: 'tnav-panel', style: '--n:' + cols.length },
+          el('div', { class: 'mega' }, cols.map(function (c) {
+            return el('div', { class: 'mega-col' }, el('h4', { text: c[0] }), c[1].map(function (x) { return itemEl(x, g); }));
+          })));
+        gEl.append(btn, panel);
+        return gEl;
+      }),
+      el('span', { class: 'tnav-sp' }),
+      el('button', { type: 'button', class: 'tnav-mode', title: 'Pindahkan menu ke samping kiri', 'aria-label': 'Pindahkan menu ke samping kiri', onclick: function () { store.set('navmode', 'samping'); pasangNav(); render(); } }, icon('grid'), el('span', { text: 'Menu samping' }))));
+  }
+
   // Laptop: menu kiri bisa diciutkan jadi kolom ikon. Belum pernah dipilih → otomatis ciut di layar < 1440px.
   function railOn() { var p = store.get('rail'); return p ? p === '1' : window.innerWidth < 1440; }
   try { window.matchMedia('(min-width: 1200px)').addEventListener('change', function () { if (current() === 'beranda' && $('.shell')) render(); }); } catch (e) { /* browser lama */ }
@@ -433,6 +481,8 @@
           var on = !document.documentElement.classList.contains('rail');
           store.set('rail', on ? '1' : '0'); pasangRail(); tutupFly();
         } }, el('span', { class: 'rail-ic' }, icon('chev')), el('span', { class: 'lbl', text: 'Ciutkan menu' })),
+        el('button', { type: 'button', class: 'rail-btn', title: 'Pindahkan menu ke atas', 'aria-label': 'Pindahkan menu ke atas', onclick: function () { store.set('navmode', 'atas'); pasangNav(); render(); } },
+          el('span', { class: 'rail-ic rail-atas' }, icon('grid')), el('span', { class: 'lbl', text: 'Menu di atas' })),
         el('div', { class: 'side-foot' }, el('div', { text: 'Dibuat oleh' }), el('b', { text: 'Ali Muhammad Shobrun' }))),
       el('div', { class: 'main-col' },
         el('header', { class: 'topbar' },
@@ -446,6 +496,7 @@
             bell,
             refreshBtn,
             el('button', { class: 'btn-out', text: 'Keluar', onclick: logout })),
+          megaMenu(m),
           m.r.id === 'beranda' ? null : el('div', { class: 'm-crumb', style: '--c:' + m.g.color },
             el('span', { class: 'tile' }, icon(m.r.icon)), el('div', null, el('small', { text: m.g.label }), el('b', { text: m.r.label })))),
         el('main', { class: 'view', id: 'view' }),
@@ -462,10 +513,10 @@
     if (id === 'beranda') return;
     try { var k = JSON.parse(store.get('kunjungan') || '{}'); k[id] = (k[id] || 0) + 1; store.set('kunjungan', JSON.stringify(k)); } catch (e) {}
   }
-  function seringDipakai() {
+  function seringDipakai(n) {
     var k = {}; try { k = JSON.parse(store.get('kunjungan') || '{}'); } catch (e) {}
     var all = []; GROUPS.forEach(function (g) { if (g.id !== 'beranda') visibleItems(g).forEach(function (x) { all.push({ x: x, g: g }); }); });
-    return all.filter(function (a) { return k[a.x.id]; }).sort(function (a, b) { return k[b.x.id] - k[a.x.id]; }).slice(0, 4);
+    return all.filter(function (a) { return k[a.x.id]; }).sort(function (a, b) { return k[b.x.id] - k[a.x.id]; }).slice(0, n || 4);
   }
   // Ctrl+K atau "/" (di luar kolom isian): cari menu / barang dari mana saja
   window.addEventListener('keydown', function (e) {
@@ -558,6 +609,11 @@
     document.querySelectorAll('.snav-item').forEach(function (a) { setBadge(a.querySelector('.nbadge'), badgeCount(a.getAttribute('data-id'))); });
     document.querySelectorAll('.snav-group').forEach(function (gEl, i) {
       var g = GROUPS.filter(function (x) { return x.id !== 'beranda' && visibleItems(x).length; })[i];
+      if (g) setBadge(gEl.querySelector('.nbadge.grp'), groupCount(g));
+    });
+    document.querySelectorAll('.mega-it').forEach(function (a) { setBadge(a.querySelector('.nbadge'), badgeCount(a.getAttribute('data-id'))); });
+    document.querySelectorAll('.tnav-g').forEach(function (gEl) {
+      var g = GROUPS.filter(function (x) { return x.id === gEl.getAttribute('data-g'); })[0];
       if (g) setBadge(gEl.querySelector('.nbadge.grp'), groupCount(g));
     });
     document.querySelectorAll('.bnav-a').forEach(function (a) {
@@ -926,6 +982,11 @@
       el('div', { class: 'hero-right', id: 'hero-info', text: nowJkt() })));
     var kpis = el('div', { class: 'grid grid-3' }, el('div', { class: 'skel' }), el('div', { class: 'skel' }), el('div', { class: 'skel' }));
     var admin = isAdmin();
+    var fav = window.matchMedia('(min-width: 960px)').matches ? seringDipakai(8) : [];
+    if (fav.length >= 3) v.append(el('div', { class: 'sec-lab', text: 'Paling sering dipakai' }), el('div', { class: 'fav-row' }, fav.map(function (a) {
+      return el('a', { href: '#/' + a.x.id, class: 'fav-it', style: '--c:' + a.g.color }, el('span', { class: 'tile' }, icon(a.x.icon), badgeCount(a.x.id) ? badgeEl(badgeCount(a.x.id), 'tile-n') : null),
+        el('span', null, el('b', { text: a.x.label }), el('small', { text: a.x.desc || a.g.label })));
+    })));
     // Laptop lebar: dashboard 2 kolom (kiri = sales & data, kanan = tugas, kas, jadwal). HP: satu kolom seperti biasa.
     var lebar = window.matchMedia('(min-width: 1200px)').matches;
     var kiri = lebar ? el('div', { class: 'bd-kiri' }) : v, kanan = lebar ? el('div', { class: 'bd-kanan' }) : v;
